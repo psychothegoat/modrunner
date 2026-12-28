@@ -190,7 +190,7 @@
     <div class="label" id="boardTitle">Classifica durata · No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28l · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28m · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -563,6 +563,19 @@ class Game {
   _spawnAhead() {
     while (this.nextChunkZ < this.dist + 150) this._spawnChunk();
   }
+  /* Niente monete sulle rampe ne' sul loro approccio (richiesta Filippo):
+     la corsia della rampa resta pulita da 3 unita' prima della base
+     fino alla cima. Le monete sul tetto del treno (oltre il muso)
+     e le file a terra fuori da quel tratto restano. */
+  _coinOnRamp(lane, z, y) {
+    for (const o of this.obstacles) {
+      if (o.type !== "ramp" || o.lane !== lane) continue;
+      if (z < o.z - 3 || z > o.z + o.len) continue;
+      const slope = TRAIN_H * Math.max(0, Math.min(1, (z - o.z) / o.len));
+      if (y <= slope + 1.2) return true;
+    }
+    return false;
+  }
   _spawnChunk() {
     const z = this.nextChunkZ;
     const rng = this.rng;
@@ -606,8 +619,12 @@ class Game {
           const rampClear = this._laneBlockedUntil(lane) < z - RAMP_LEN - 1 &&
             !this.obstacles.some(o => o.lane === lane && o.z + o.len > z - RAMP_LEN - 1 && o.z < z);
           const hasRamp = rampClear && rng() < 0.7;
-          if (hasRamp)
+          if (hasRamp) {
             this.obstacles.push({ type: "ramp", lane, z: z - RAMP_LEN, len: RAMP_LEN, hue: rng() });
+            // via eventuali monete gia' spawnate su rampa/approccio
+            this.coinList = this.coinList.filter(c =>
+              !this._coinOnRamp(c.lane, c.z, c.y));
+          }
           this.obstacles.push({ type: "train", lane, z, len, hue: rng(), ramp: hasRamp });
           // Gradino intenzionale (tecnica Subway): a volte una barriera
           // spessa nella corsia a fianco del muso del treno, cosi' ci
@@ -622,16 +639,14 @@ class Game {
                 lane: stepLanes[(rng() * stepLanes.length) | 0],
                 z: z - 0.6, len: BARRIER_LEN, hue: rng(), step: true });
           }
-          // arco di monete sopra rampa+tetto: in No Coin è una trappola sul tetto
+          // monete SOLO sul tetto del treno, mai sulla rampa/approccio:
+          // la fila parte oltre il muso (z), rampa pulita per salire
           if (hasRamp && rng() < 0.55) {
             this.lastCoinLane = lane;
-            const n = 7;
+            const n = 5;
             for (let i = 0; i < n; i++) {
-              const cz = z - RAMP_LEN + 0.6 + i * 1.7;
-              const cy = (cz < z
-                ? TRAIN_H * (cz - (z - RAMP_LEN)) / RAMP_LEN
-                : TRAIN_H) + 0.55;
-              this.coinList.push({ lane, z: cz, y: cy, taken: false });
+              const cz = z + 1.2 + i * 1.7;
+              this.coinList.push({ lane, z: cz, y: TRAIN_H + 0.55, taken: false });
             }
           }
         } else if (kind < 0.72) {
@@ -649,10 +664,15 @@ class Game {
       const arc = rng() < 0.3;
       const n = 5 + ((rng() * 3) | 0);
       const z0 = z - 1 + rng() * 2;   // la fila finisce prima del chunk dopo:
+      let placed = 0;
       for (let i = 0; i < n; i++) {   // mai monete nel corridoio di avvicinamento
         const yy = arc ? 0.55 + Math.sin((i / (n - 1)) * Math.PI) * 0.95 : 0.55;
-        this.coinList.push({ lane, z: z0 + i * 1.6, y: yy, taken: false });
+        const cz = z0 + i * 1.6;
+        if (this._coinOnRamp(lane, cz, yy)) continue;  // niente su rampa/approccio
+        this.coinList.push({ lane, z: cz, y: yy, taken: false });
+        placed++;
       }
+      if (!placed) this.lastCoinLane = null;
     }
     // power-up: ogni ~6-9 chunk, nella corsia sicura (mai un blocco:
     // e' un pickup opzionale e sempre benefico nelle modalita' in cui
@@ -1175,7 +1195,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28l · " + (renderMode === "2d"
+  return "v2026-12-28m · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -1198,7 +1218,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28l · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28m · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;

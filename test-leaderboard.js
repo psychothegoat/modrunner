@@ -12,7 +12,7 @@ function clearTrack(g) { g.obstacles = []; g.coinList = []; g.powerups = []; g.n
 ok('no 1v1/VS UI or logic refs',
    !/1v1|vsTarget|vsName|vsWon|vsBar|vsResult|vsFill|vsOpp|vsYou|rankPoints|punti rank|avversario|OPPONENTS|statPoints/.test(html));
 ok('no VS label in HUD', !/>VS |"VS /.test(html));
-ok('stamp v2026-12-28l', html.includes('v2026-12-28l'));
+ok('stamp v2026-12-28m', html.includes('v2026-12-28m'));
 
 // Classifica ordinata per durata (secondi), desc, senza mutare input
 {

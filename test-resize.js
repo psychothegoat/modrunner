@@ -16,7 +16,7 @@ t('contextrestored handler',html.includes('webglcontextrestored'));
 t('clear color sky',html.includes('setClearColor(0xa8c8f0'));
 t('no img tags',!/<img[\s>]/i.test(html));
 t('favicon inline',html.includes('rel="icon"'));
-t('version stamp v2026-12-28l',html.includes('v2026-12-28l'));
+t('version stamp v2026-12-28m',html.includes('v2026-12-28m'));
 t('webgl status line',html.includes('WebGL2 OK'));
 t('resize early-return same buffer',html.includes('next.bufferW === viewSize.bufferW'));
 t('debounced listeners',html.includes('resizeDebounced'));

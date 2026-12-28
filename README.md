@@ -40,7 +40,9 @@ Un solo file `index.html`: telefono e PC (serve connessione per Three.js).
 
 - 🟧 Le **rampe arancioni** davanti ai treni ti portano sul tetto: corri
   sopra, cambia corsia tetto→tetto o tetto→terra, a fine treno cadi giù.
-  Senza rampa il muso del treno è un muro.
+  Senza rampa il muso del treno è un muro. **Niente monete sulle rampe
+  né sul loro approccio** (in entrambe le modalità): le monete restano
+  sul tetto del treno e nelle file a terra.
 - 🧱 **Barriere e travi sono spesse e calpestabili**: saltaci sopra,
   corrici e da lì salta sul tetto del treno a fianco (tecnica gradino).
   A volte una barriera compare apposta a fianco del muso di un treno.
@@ -88,9 +90,9 @@ in circa un minuto.
 
 ## Rendering
 
-Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28l).
+Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28m).
 
-## Meccaniche (v2026-12-28l)
+## Meccaniche (v2026-12-28m)
 - **Power-up** sulla pista: 🚀 jetpack (voli 8s, monete in aria), 🧲 magnete (10s),
   👟 scarpe+ (salto alto 10s), ✖️2 punti doppi (15s), 🛹 carica skate, 🔑 chiave,
   🎁 mystery box (monete/chiave/skate/x2 o scarpe+).
