@@ -10,7 +10,7 @@
   html,body { width:100%; height:100%; overflow:hidden; background:#a8c8f0;
     font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
     color:#fff; user-select:none; -webkit-user-select:none; touch-action:none; }
-  #game { position:fixed; inset:0; display:block; }
+  #game { position:fixed; inset:0; width:100vw; height:100dvh; display:block; }
   .hidden { display:none !important; }
   .overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
     padding:16px; z-index:10; }
@@ -58,11 +58,12 @@
   .board { margin-top:6px; text-align:left; }
   .board .row { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:12px;
     font-size:15px; font-weight:700; }
-  .board .row:nth-child(odd) { background:rgba(10,16,48,.35); }
+  .board .row { background:rgba(10,16,48,.55); color:#fff; margin-bottom:4px; }
+  .board .row:nth-child(odd) { background:rgba(10,16,48,.68); }
   .board .pos { width:30px; text-align:center; font-weight:900; }
   .board .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .board .sc { font-weight:900; color:#ffd166; }
-  .board .empty { text-align:center; padding:12px; color:rgba(255,255,255,.85); font-weight:600; }
+  .board .sc { font-weight:900; color:#ffcf4d; }
+  .board .empty { text-align:center; padding:12px; color:#fff; font-weight:700; background:rgba(10,16,48,.55); border-radius:12px; }
   .howto { margin-top:16px; font-size:13.5px; line-height:1.55; font-weight:600;
     color:rgba(255,255,255,.94); text-shadow:0 1px 5px rgba(0,0,20,.65); }
   .howto b { color:#ffd166; }
@@ -108,28 +109,28 @@
   @media (max-width:480px){ h1.logo{font-size:38px;} #timer{font-size:44px;} #finalTime{font-size:48px;} }
 
   #splash { position:fixed; inset:0; z-index:30; display:flex; flex-direction:column;
-    align-items:center; justify-content:flex-end; padding-bottom:12vh;
+    align-items:center; justify-content:center; padding-bottom:18vh;
     background:linear-gradient(180deg,#0b2a3a 0%,#1d3a6e 45%,#4a2a7a 75%,#2a1a4a 100%); }
-  #splash .moon { position:absolute; top:8vh; left:12vw; width:74px; height:74px;
+  #splash .moon { position:absolute; top:10vh; left:12vw; width:74px; height:74px;
     border-radius:50%; background:#f5efdc; box-shadow:0 0 44px 12px rgba(245,239,220,.45); }
-  #splash .city { position:absolute; left:0; right:0; bottom:22vh; height:26vh;
+  #splash .city { position:absolute; left:0; right:0; bottom:30vh; height:30vh;
     background:
       repeating-linear-gradient(90deg,#2c2a5e 0 46px,#3a2a6e 46px 88px,#241f52 88px 130px);
     clip-path:polygon(0 100%,0 45%,6% 45%,6% 20%,13% 20%,13% 55%,20% 55%,20% 8%,28% 8%,28% 40%,36% 40%,36% 25%,45% 25%,45% 60%,53% 60%,53% 15%,61% 15%,61% 48%,69% 48%,69% 30%,77% 30%,77% 58%,85% 58%,85% 18%,92% 18%,92% 50%,100% 50%,100% 100%); }
-  #splash .train { position:absolute; left:-4vw; right:-4vw; bottom:15vh; height:7vh;
+  #splash .train { position:absolute; left:-4vw; right:-4vw; bottom:23vh; height:7vh;
     background:repeating-linear-gradient(90deg,#ffe9a8 0 34px,#8a1620 34px 52px);
     border-top:10px solid #5e0f18; border-bottom:12px solid #14141c; }
   #splash h1 { position:relative; font-size:42px; font-weight:900; letter-spacing:1px;
     text-shadow:0 3px 14px rgba(0,0,20,.7); }
   #splash h1 .accent { color:#ff3b4e; }
   #splashPct { position:relative; margin-top:10px; font-size:22px; font-weight:900; }
-  #hands { position:fixed; inset:0; z-index:8; opacity:0; pointer-events:none; overflow:hidden; }
+  #hands { position:fixed; inset:0; z-index:8; opacity:0; display:none; pointer-events:none; overflow:hidden; }
   #handsDark { position:absolute; inset:0; background:#000; opacity:0; }
-  .hand { position:absolute; font-size:44vmin; line-height:1; color:#000;
+  .hand { position:absolute; width:34vmin; height:34vmin; line-height:1; color:#000;
     filter:brightness(0) drop-shadow(0 0 26px rgba(0,0,0,.9)); will-change:transform; }
-  #handL { left:-6vmin; top:26vh; }
-  #handR { right:-6vmin; top:22vh; }
-  #handB { left:50%; margin-left:-22vmin; bottom:-16vmin; }
+  #handL { left:2vw; top:38vh; }
+  #handR { right:2vw; top:36vh; }
+  #handB { left:50%; margin-left:-17vmin; bottom:2vh; }
   #loadError { position:fixed; inset:0; z-index:40; display:none; align-items:center;
     justify-content:center; padding:24px; text-align:center;
     background:rgba(10,10,26,.94); font-size:17px; font-weight:700; line-height:1.6; }
@@ -146,8 +147,8 @@
     <div id="vsTrack"><div id="vsFill"></div></div>
   </div>
   <div id="scoreHud"></div>
-  <div id="skateHud" class="ready">🛹 Skate pronto</div>
-  <button id="pauseBtn" aria-label="Pausa">⏸</button>
+  <div id="skateHud" class="ready">Skate pronto</div>
+  <button id="pauseBtn" aria-label="Pausa">❚❚</button>
   <div id="toast"></div>
 </div>
 
@@ -157,18 +158,18 @@
     <div class="tagline">Ranked 1v1 runner nel browser</div>
     <div class="label">Modalità</div>
     <div class="segmented" id="modeSeg">
-      <button id="modeNocoin" class="active">🚫🪙 No Coin Ranked</button>
-      <button id="modeClassic">⭐ Classica</button>
+      <button id="modeNocoin" class="active">No Coin Ranked</button>
+      <button id="modeClassic">Classica</button>
     </div>
     <div class="label">Il tuo nome</div>
     <input id="playerName" maxlength="16" placeholder="Koyaa" autocomplete="off">
-    <button class="btn btn-play" id="playBtn">▶ GIOCA</button>
+    <button class="btn btn-play" id="playBtn">GIOCA</button>
     <div class="stats-row">
       <div class="stat"><div class="v" id="statBest">—</div><div class="k">Record</div></div>
       <div class="stat"><div class="v" id="statRank">🥉</div><div class="k">Rank</div></div>
       <div class="stat"><div class="v" id="statPoints">0</div><div class="k">Punti Rank</div></div>
     </div>
-    <div class="label" id="boardTitle">🏆 Classifica No Coin</div>
+    <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
   </div>
@@ -176,23 +177,23 @@
 
 <div id="results" class="overlay hidden">
   <div class="panel">
-    <div id="deathTitle">🖤 PRESO!</div>
+    <div id="deathTitle">PRESO!</div>
     <div id="finalTime">0:00.0</div>
     <div id="finalRank">🥉 Bronzo</div>
-    <div id="newBest" class="hidden">🎉 Nuovo record personale!</div>
+    <div id="newBest" class="hidden">Nuovo record personale!</div>
     <div id="vsResult"></div>
-    <div class="label" id="resBoardTitle">🏆 Classifica</div>
+    <div class="label" id="resBoardTitle">Classifica</div>
     <div class="board" id="resBoard"></div>
-    <button class="btn btn-play" id="againBtn">↻ RIGIOCA</button>
+    <button class="btn btn-play" id="againBtn">RIGIOCA</button>
     <button class="btn btn-white" id="menuBtn">Menu</button>
   </div>
 </div>
 
 <div id="pauseMenu" class="overlay hidden">
   <div class="panel">
-    <h1 class="logo" style="font-size:36px">⏸ Pausa</h1>
-    <button class="btn btn-play" id="resumeBtn">▶ RIPRENDI</button>
-    <button class="btn btn-white" id="restartBtn">↻ Ricomincia</button>
+    <h1 class="logo" style="font-size:36px">Pausa</h1>
+    <button class="btn btn-play" id="resumeBtn">RIPRENDI</button>
+    <button class="btn btn-white" id="restartBtn">Ricomincia</button>
     <button class="btn btn-ghost" id="quitBtn">Menu</button>
   </div>
 </div>
@@ -200,9 +201,9 @@
 
 <div id="hands">
   <div id="handsDark"></div>
-  <div class="hand" id="handL">🖐️</div>
-  <div class="hand" id="handR">🖐️</div>
-  <div class="hand" id="handB">🖐️</div>
+  <div class="hand" id="handL"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="#000" aria-hidden="true"><path d="M50 96c-14 0-24-8-27-22l-4-20c-1-5 6-7 8-3l3 7V22c0-6 9-6 9 0v24V14c0-6 9-6 9 0v32V16c0-6 9-6 9 0v31l4-16c1-6 10-4 9 2l-6 30c-3 18-10 33-24 33z"/></svg></div>
+  <div class="hand" id="handR"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="#000" aria-hidden="true"><path d="M50 96c-14 0-24-8-27-22l-4-20c-1-5 6-7 8-3l3 7V22c0-6 9-6 9 0v24V14c0-6 9-6 9 0v32V16c0-6 9-6 9 0v31l4-16c1-6 10-4 9 2l-6 30c-3 18-10 33-24 33z"/></svg></div>
+  <div class="hand" id="handB"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="#000" aria-hidden="true"><path d="M50 96c-14 0-24-8-27-22l-4-20c-1-5 6-7 8-3l3 7V22c0-6 9-6 9 0v24V14c0-6 9-6 9 0v32V16c0-6 9-6 9 0v31l4-16c1-6 10-4 9 2l-6 30c-3 18-10 33-24 33z"/></svg></div>
 </div>
 
 <div id="splash">
@@ -605,8 +606,24 @@ class Game {
   get resultValue() { return this.mode === "nocoin" ? this.finalTime : this.score; }
 }
 
+/* Inquadratura camera in funzione dell'aspect ratio.
+   Portrait: camera più alta/lontana, FOV verticale più ampio, così
+   personaggio centrato in basso e 3 corsie leggibili. Verificata
+   con test NDC headless su 540x1170, 1170x540, 800x600, 1920x1080. */
+function cameraFrame(aspect) {
+  const t = Math.max(0, Math.min(1, (aspect - 0.6) / 0.7)); // 0 portrait, 1 landscape
+  const mix = (a, b) => a + (b - a) * t;
+  return {
+    fov: mix(68, 58),
+    camY: mix(7.0, 5.0),
+    camZ: mix(10.5, 8.8),
+    lookY: mix(0.6, 1.0),
+    lookZ: mix(-15, -13),
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { Game, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN };
+  module.exports = { Game, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN, cameraFrame };
 }
 
 // === CORE_END ===
@@ -643,31 +660,35 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa8c8f0);
-scene.fog = new THREE.Fog(0xbcd2f2, 55, 145);
+scene.fog = new THREE.Fog(0xbcd2f2, 70, 165);
 
 const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 300);
 camera.position.set(0, 4.4, 8);
 
 scene.add(new THREE.HemisphereLight(0xdfeaff, 0x8a7bb8, 1.15));
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
-sun.position.set(6, 14, 6);
+sun.position.set(9, 18, 5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
-sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -30;
-sun.shadow.camera.far = 60;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
+sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -26;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 55;
+sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
-sun.target.position.set(0, 0, -12);
+sun.target.position.set(0, 0, -10);
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
   camera.aspect = w / h;
-  camera.fov = camera.aspect < 0.8 ? 72 : 62;
+  camera.fov = cameraFrame(camera.aspect).fov;
   camera.updateProjectionMatrix();
 }
 window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", () => setTimeout(resize, 60));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 resize();
 
 /* ---------------- canvas textures (original) ---------------- */
@@ -706,21 +727,24 @@ const windowTex = makeTex(512, 128, (g, w, h) => {
 });
 windowTex.wrapS = THREE.RepeatWrapping;
 const trackTex = makeTex(512, 512, (g, w, h) => {
-  g.fillStyle = "#7d7fc9"; g.fillRect(0, 0, w, h);            // suolo lavanda saturo
-  g.fillStyle = "#6a6bb8";
-  for (let i = 0; i < 40; i++) g.fillRect(Math.random() * w, Math.random() * h, 8, 8);
+  g.fillStyle = "#565a78"; g.fillRect(0, 0, w, h);            // massicciata scura
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = ["#484c68", "#666b8c", "#3f435e", "#757a9c"][i % 4];
+    g.fillRect(Math.random() * w, Math.random() * h, 5, 5);
+  }
+  g.fillStyle = "#8f96b8"; g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h);
   // 3 binari: traversine + rotaie
   const lanePx = w / 3;
   for (let l = 0; l < 3; l++) {
     const cx = lanePx * (l + 0.5);
-    g.fillStyle = "#5b4a8a";
+    g.fillStyle = "#4a3524";
     for (let y = 0; y < h; y += 42) g.fillRect(cx - lanePx * 0.36, y, lanePx * 0.72, 20);
-    g.fillStyle = "#dfe6f2";
+    g.fillStyle = "#2e2e3a";
+    g.fillRect(cx - lanePx * 0.24 - 3, 0, 15, h);
+    g.fillRect(cx + lanePx * 0.24 - 12, 0, 15, h);
+    g.fillStyle = "#eef3fb";
     g.fillRect(cx - lanePx * 0.24, 0, 9, h);
     g.fillRect(cx + lanePx * 0.24 - 9, 0, 9, h);
-    g.fillStyle = "#9fb2cc";
-    g.fillRect(cx - lanePx * 0.24 + 6, 0, 3, h);
-    g.fillRect(cx + lanePx * 0.24, 0, 3, h);
   }
 });
 trackTex.wrapS = trackTex.wrapT = THREE.RepeatWrapping;
@@ -750,7 +774,7 @@ scene.add(ground);
 
 const sideGround = new THREE.Mesh(
   new THREE.PlaneGeometry(400, 240),
-  new THREE.MeshLambertMaterial({ color: 0x9fd8c9 }));
+  new THREE.MeshLambertMaterial({ color: 0xb9c4e4 }));
 sideGround.rotation.x = -Math.PI / 2;
 sideGround.position.set(0, -0.06, -100);
 sideGround.receiveShadow = true;
@@ -758,17 +782,23 @@ scene.add(sideGround);
 
 // blocchi laterali pastello (palazzi squadrati semplici), pool riciclato
 const blockCols = [0xf6c6d8, 0xb8d8f6, 0xfde3b8, 0xc9f2d8, 0xdcc8f6, 0xf6b8a8];
+const buildingTex = makeTex(256, 512, (g, w, h) => {
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 12; r++) for (let c = 0; c < 5; c++) {
+    g.fillStyle = (r * 7 + c * 3) % 4 === 0 ? "#ffe9a8" : "#33507e";
+    g.fillRect(18 + c * 46, 20 + r * 40, 30, 26);
+  }
+});
 const blocks = [];
 {
   const geo = new THREE.BoxGeometry(1, 1, 1);
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 30; i++) {
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-      color: blockCols[i % blockCols.length] }));
+      color: blockCols[i % blockCols.length], map: buildingTex }));
     const side = i % 2 ? 1 : -1;
-    m.userData = { side, z: -i * 7 - Math.random() * 4,
-      w: 3 + Math.random() * 3, h: 3 + Math.random() * 8, d: 4 + Math.random() * 4,
-      xoff: 8.5 + Math.random() * 6 };
-    m.castShadow = true;
+    m.userData = { side, z: -i * 8.4 - Math.random() * 4,
+      w: 3 + Math.random() * 2.5, h: 3.5 + Math.random() * 6, d: 4 + Math.random() * 3,
+      xoff: 13 + Math.random() * 7 };
     blocks.push(m); scene.add(m);
   }
 }
@@ -779,14 +809,16 @@ const clouds = [];
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   for (let i = 0; i < 14; i++) {
     const grp = new THREE.Group();
-    for (let j = 0; j < 3; j++) {
+    const puffs = [[2.6,1.1,1.7,0,0],[1.8,0.9,1.5,-1.5,-0.15],[1.9,1.0,1.6,1.5,-0.1],
+      [1.4,0.8,1.3,-0.6,0.55],[1.3,0.75,1.2,0.8,0.5]];
+    for (const [sx, sy, sz, px, py] of puffs) {
       const b = new THREE.Mesh(geo, mat);
-      b.scale.set(3.5 - j, 0.9, 1.8);
-      b.position.set(j * 1.7 - 1.7, j * 0.35, 0);
+      b.scale.set(sx, sy, sz);
+      b.position.set(px, py, 0);
       grp.add(b);
     }
-    grp.userData = { x: (Math.random() - 0.5) * 70, y: 13 + Math.random() * 9,
-      z: -20 - Math.random() * 120, v: 0.25 + Math.random() * 0.4 };
+    grp.userData = { x: (Math.random() - 0.5) * 80, y: 17 + Math.random() * 10,
+      z: -30 - Math.random() * 120, v: 0.25 + Math.random() * 0.4 };
     clouds.push(grp); scene.add(grp);
   }
 }
@@ -1090,19 +1122,24 @@ let camX = 0;
 function syncCamera(dt, laneVel) {
   const gx = game ? game.x * LANE_W : 0;
   const gy = game ? game.y : 0;
+  const fr = cameraFrame(camera.aspect);
   if (screen === "menu" || screen === "splash") {
     const a = Math.sin(menuT * 0.22) * 0.55;
-    camera.position.set(Math.sin(a) * 6.5, 3.1, Math.cos(a) * 6.5 + 1.5);
+    const r = camera.aspect < 0.8 ? 10.5 : 7.2;
+    camera.position.set(Math.sin(a) * r, 3.4, Math.cos(a) * r + 1.5);
     camera.lookAt(0, 1.3, -2);
+    if (Math.abs(camera.fov - fr.fov) > 0.05) {
+      camera.fov = fr.fov; camera.updateProjectionMatrix();
+    }
     return;
   }
   camX = lerp(camX, gx * 0.55, 1 - Math.pow(0.001, dt));
   const shX = shake > 0 ? (Math.random() - 0.5) * shake * 0.03 : 0;
   const shY = shake > 0 ? (Math.random() - 0.5) * shake * 0.03 : 0;
-  camera.position.set(camX + shX, 4.35 + gy * 0.38 + shY, 7.6);
-  camera.lookAt(gx * 0.82, 1.5 + gy * 0.45, -11);
+  camera.position.set(camX + shX, fr.camY + gy * 0.38 + shY, fr.camZ);
+  camera.lookAt(gx * 0.82, fr.lookY + gy * 0.45, fr.lookZ);
   camera.rotation.z += clamp(-laneVel * 0.035, -0.09, 0.09);
-  const targetFov = (camera.aspect < 0.8 ? 72 : 62) +
+  const targetFov = fr.fov +
     (game && screen === "playing" ? clamp((game.speed - 11) * 0.45, 0, 7) : 0);
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov = lerp(camera.fov, targetFov, 0.06);
@@ -1113,17 +1150,18 @@ function syncCamera(dt, laneVel) {
 /* ---------------- mani nere (overlay SVG) ---------------- */
 function setHands(p) {
   const el = $("hands");
-  if (p <= 0) { el.style.opacity = 0; el.style.pointerEvents = "none"; return; }
+  if (p <= 0) { el.style.opacity = 0; el.style.display = "none"; return; }
+  el.style.display = "block";
   el.style.opacity = 1;
   $("handsDark").style.opacity = clamp(p * 0.85, 0, 0.82);
   const ease = 1 - Math.pow(1 - clamp(p, 0, 1), 3);
   const grip = p > 0.72 ? Math.sin((p - 0.72) / 0.28 * Math.PI) * 7 : 0;
   $("handL").style.transform =
-    `translate(${lerp(-62, -6, ease)}vw, ${lerp(16, 2, ease)}vh) rotate(${lerp(-38, -14, ease) + grip}deg) scaleX(-1)`;
+    `translate(${lerp(-46, 4, ease)}vw, ${lerp(10, 0, ease)}vh) rotate(${lerp(-38, -16, ease) + grip}deg) scaleX(-1)`;
   $("handR").style.transform =
-    `translate(${lerp(62, 6, ease)}vw, ${lerp(12, 0, ease)}vh) rotate(${lerp(38, 14, ease) - grip}deg)`;
+    `translate(${lerp(46, -4, ease)}vw, ${lerp(8, 0, ease)}vh) rotate(${lerp(38, 16, ease) - grip}deg)`;
   $("handB").style.transform =
-    `translate(0, ${lerp(58, 13, ease)}vh) rotate(${grip * 0.7}deg)`;
+    `translate(0, ${lerp(44, 6, ease)}vh) rotate(${grip * 0.7}deg)`;
 }
 
 /* ---------------- UI ---------------- */
@@ -1140,7 +1178,7 @@ function escapeHTML(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '\"': "&quot;", "'": "&#39;" }[c]));
 }
 function boardHTML(list, m) {
-  if (!list.length) return '<div class="empty">Nessuna run ancora. Tocca a te! 🏃</div>';
+  if (!list.length) return '<div class="empty">Nessuna run ancora. Tocca a te!</div>';
   const medals = ["🥇", "🥈", "🥉"];
   return list.slice(0, 8).map((e, i) =>
     '<div class="row"><span class="pos">' + (medals[i] || (i + 1)) + '</span>' +
@@ -1159,7 +1197,7 @@ function refreshMenu() {
   $("statRank").style.fontSize = "15px";
   $("statPoints").textContent = rankPoints;
   $("boardTitle").textContent = mode === "nocoin"
-    ? "🏆 Classifica No Coin" : "🏆 Classifica Classica";
+    ? "Classifica No Coin" : "Classifica Classica";
   $("board").innerHTML = boardHTML(boards[mode], mode);
   $("howto").innerHTML = mode === "nocoin"
     ? "🚫🪙 <b>No Coin:</b> le monete sono trappole, la prima che tocchi chiude la run. " +
@@ -1190,11 +1228,11 @@ function startRun() {
   setHands(0);
   screen = "playing";
   show("playing");
-  $("vsYou").textContent = "🏃 " + playerName;
-  $("vsOpp").textContent = "⚔️ " + game.vsName + " · " +
+   $("vsYou").textContent = playerName;
+   $("vsOpp").textContent = "VS " + game.vsName + " · " +
     (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt");
   $("vsFill").classList.remove("won");
-  toast(mode === "nocoin" ? "🚫🪙 Evita le monete!" : "⭐ Raccogli le monete!");
+  toast(mode === "nocoin" ? "Evita le monete!" : "Raccogli le monete!");
 }
 function toMenu() {
   screen = "menu"; game = null;
@@ -1244,23 +1282,23 @@ function showResults() {
     game._delta = delta;
     submitGlobalScore(value);
   }
-  $("deathTitle").textContent = game.deathCause === "coin" ? "🪙 MONETA!" : "🖤 PRESO!";
+  $("deathTitle").textContent = game.deathCause === "coin" ? "MONETA!" : "PRESO!";
   $("finalTime").textContent = mode === "nocoin" ? fmtTime(game.finalTime) : game.score + " pt";
   const r = rankFor(mode === "nocoin" ? game.finalTime : game.score / 55);
   $("finalRank").textContent = r.icon + " " + r.name +
-    (mode === "classic" ? " · 🪙 " + game.coins + " · " + Math.floor(game.dist) + " m" : "");
+    (mode === "classic" ? " · " + game.coins + " monete" + " · " + Math.floor(game.dist) + " m" : "");
   $("newBest").classList.toggle("hidden", !isBest);
   const vr = $("vsResult");
   vr.className = game.vsWon ? "win" : "lose";
   vr.innerHTML = game.vsWon
-    ? "🏆 Hai battuto <b>" + escapeHTML(game.vsName) + "</b> (" +
+    ? "Hai battuto <b>" + escapeHTML(game.vsName) + "</b> (" +
       (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt") + ")<br>" +
       "+" + game._delta + " punti rank · totale " + rankPoints
-    : "💀 <b>" + escapeHTML(game.vsName) + "</b> vince con " +
+    : "<b>" + escapeHTML(game.vsName) + "</b> vince con " +
       (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt") + "<br>" +
       game._delta + " punti rank · totale " + rankPoints;
   $("resBoardTitle").textContent = mode === "nocoin"
-    ? "🏆 Classifica No Coin" : "🏆 Classifica Classica";
+    ? "Classifica No Coin" : "Classifica Classica";
   $("resBoard").innerHTML = boardHTML(boards[mode], mode);
   show("results");
   fetchGlobalBoard(true);
@@ -1279,7 +1317,7 @@ async function fetchGlobalBoard(inResults) {
     const html = boardHTML(list, mode);
     if (inResults) $("resBoard").innerHTML = html; else $("board").innerHTML = html;
     $(inResults ? "resBoardTitle" : "boardTitle").textContent =
-      "🌍 Classifica globale " + (mode === "nocoin" ? "No Coin" : "Classica");
+      "Classifica globale " + (mode === "nocoin" ? "No Coin" : "Classica");
   } catch (e) { /* offline: resta la locale */ }
 }
 async function submitGlobalScore(value) {
@@ -1308,12 +1346,12 @@ function updateHUD() {
   $("vsFill").style.width = (game.vsProgress * 100).toFixed(1) + "%";
   $("vsFill").classList.toggle("won", game.vsWon);
   $("scoreHud").innerHTML = mode === "classic"
-    ? "⭐ " + game.score + "<br>🪙 " + game.coins + " · " + Math.floor(game.dist) + " m"
+    ? "Punti " + game.score + "<br>Monete " + game.coins + " · " + Math.floor(game.dist) + " m"
     : Math.floor(game.dist) + " m";
   const sk = $("skateHud");
-  if (game.skate.state === "ready") { sk.className = "ready"; sk.textContent = "🛹 Skate pronto (doppio tap / spazio)"; }
-  else if (game.skate.state === "active") { sk.className = "active"; sk.textContent = "🛹 Skate " + game.skate.t.toFixed(0) + "s"; }
-  else { sk.className = "cool"; sk.textContent = "🛹 Skate tra " + Math.ceil(game.skate.t) + "s"; }
+  if (game.skate.state === "ready") { sk.className = "ready"; sk.textContent = "Skate pronto (doppio tap / spazio)"; }
+  else if (game.skate.state === "active") { sk.className = "active"; sk.textContent = "Skate " + game.skate.t.toFixed(0) + "s"; }
+  else { sk.className = "cool"; sk.textContent = "Skate tra " + Math.ceil(game.skate.t) + "s"; }
   sk.id = "skateHud";
 }
 
@@ -1323,12 +1361,12 @@ function drainEvents() {
     if (ev.type === "coin")
       burst(ev.lane * LANE_W, ev.y + 0.4, -(ev.z - game.dist), 0xffd23e, 10, 2.2);
     else if (ev.type === "skateBreak") {
-      shake = 11; toast("🛹 Skate rotto! Sei salvo");
+      shake = 11; toast("Skate rotto! Sei salvo");
       burst(game.x * LANE_W, game.y + 0.4, 0, 0xff8a3d, 20, 3);
     }
-    else if (ev.type === "skateOn") toast("🛹 Skate!");
-    else if (ev.type === "skateReady") toast("🛹 Skate pronto");
-    else if (ev.type === "vsWon") toast("🏆 Hai superato " + game.vsName + "!");
+    else if (ev.type === "skateOn") toast("Skate!");
+    else if (ev.type === "skateReady") toast("Skate pronto");
+    else if (ev.type === "vsWon") toast("Hai superato " + game.vsName + "!");
     else if (ev.type === "die") onDeath();
   }
 }
