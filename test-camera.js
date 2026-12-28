@@ -9,7 +9,7 @@ let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++;console.log((c?'PASS':'FAIL'
 for(const [w,h,dpr] of [[540,1170,2],[540,1170,3],[1170,540,2],[800,600,1],[1920,1080,1],[390,844,3]]){
   const r=computeResize(w,h,dpr);
   ok(`resize ${w}x${h}@${dpr} css==viewport`, r.cssW===w&&r.cssH===h);
-  ok(`resize ${w}x${h}@${dpr} buffer==css*dpr(cap2)`, r.bufferW===w*r.dpr&&r.bufferH===h*r.dpr);
+  ok(`resize ${w}x${h}@${dpr} buffer==css*dpr(cap2)`, r.bufferW===Math.round(w*r.dpr)&&r.bufferH===Math.round(h*r.dpr));
   ok(`resize ${w}x${h}@${dpr} aspect==w/h`, Math.abs(r.aspect-w/h)<1e-9);
   const fr=cameraFrame(r.aspect);
   const cam=[0,fr.camY,fr.camZ], look=[0,fr.lookY,fr.lookZ];

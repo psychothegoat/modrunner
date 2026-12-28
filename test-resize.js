@@ -1,0 +1,23 @@
+const fs=require('fs');
+const html=fs.readFileSync('index.html','utf8');
+const core=html.slice(html.indexOf('// === CORE_START ==='),html.indexOf('// === CORE_END ==='));
+const m={exports:{}}; new Function('module','exports',core)(m,m.exports);
+const {computeResize,resizeNeeded}=m.exports;
+let pass=0,fail=0; const t=(n,c)=>{c?pass++:fail++;console.log((c?'PASS':'FAIL')+' '+n)};
+let stored=computeResize(412,915,2.625), calls=0;
+for(let i=0;i<120;i++){const h=915+(i%2?1:-1)+(i%3===0?1:0);
+  if(resizeNeeded(stored,412,h,2.625)){calls++;stored=computeResize(412,h,2.625);}}
+t('visualViewport jitter +-2px x120 frame: zero resize',calls===0);
+t('rotation triggers resize',resizeNeeded(stored,915,412,2.625)===true);
+t('URL bar hide 60px triggers',resizeNeeded(stored,412,975,2.625)===true);
+t('DPR capped 1.75',computeResize(412,915,3).dpr===1.75);
+t('contextlost handler',html.includes('webglcontextlost'));
+t('contextrestored handler',html.includes('webglcontextrestored'));
+t('clear color sky',html.includes('setClearColor(0xa8c8f0'));
+t('no img tags',!/<img[\s>]/i.test(html));
+t('favicon inline',html.includes('rel="icon"'));
+t('version stamp v2026-12-28d',html.includes('v2026-12-28d'));
+t('webgl status line',html.includes('WebGL OK'));
+t('resize early-return same buffer',html.includes('next.bufferW === viewSize.bufferW'));
+t('debounced listeners',html.includes('resizeDebounced'));
+console.log(pass+' passed, '+fail+' failed'); process.exit(fail?1:0);

@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>ModRunner — Ranked No Coin</title>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2720%27 fill=%27%23ff3b4e%27/%3E%3Ctext x=%2750%27 y=%2768%27 font-size=%2760%27 font-weight=%27900%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27%3EM%3C/text%3E%3C/svg%3E">
 <meta name="description" content="ModRunner: runner ranked 1v1 nel browser. Modalità No Coin: la prima moneta chiude la run.">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -177,6 +179,7 @@
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28d · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -627,7 +630,7 @@ function cameraFrame(aspect) {
    dal viewport visibile e il canvas finisce tagliato/schiacciato. */
 function computeResize(cssW, cssH, dpr) {
   const w = Math.max(1, Math.round(cssW)), h = Math.max(1, Math.round(cssH));
-  const ratio = Math.max(1, Math.min(2, dpr || 1));
+  const ratio = Math.max(1, Math.min(1.75, dpr || 1));
   const aspect = w / h;
   return { cssW: w, cssH: h, dpr: ratio,
     bufferW: Math.round(w * ratio), bufferH: Math.round(h * ratio),
@@ -636,8 +639,10 @@ function computeResize(cssW, cssH, dpr) {
 function resizeNeeded(stored, cssW, cssH, dpr) {
   if (!stored) return true;
   const r = computeResize(cssW, cssH, dpr);
-  return Math.abs(stored.cssW - r.cssW) > 1 || Math.abs(stored.cssH - r.cssH) > 1 ||
-    stored.dpr !== r.dpr || Math.abs(stored.aspect - r.aspect) > 0.001;
+  // Isteresi 4px: il jitter della barra URL Chrome Android (+-1/2px)
+  // NON deve far scattare setSize() ogni frame (cancella il buffer).
+  return Math.abs(stored.cssW - r.cssW) > 4 || Math.abs(stored.cssH - r.cssH) > 4 ||
+    stored.dpr !== r.dpr;
 }
 /* Proiezione NDC pura (stessa matematica di PerspectiveCamera+lookAt):
    usata dai test headless e dalla safeguard runtime. */
@@ -687,14 +692,40 @@ let deathT = 0, menuT = 0, shake = 0, toastT = 0, runPhase = 0;
 /* ---------------- Three setup ---------------- */
 const LANE_W = 2.3;
 const canvas = $("game");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true,
+    powerPreference: "high-performance", failIfMajorPerformanceCaveat: false });
+} catch (e) {
+  document.getElementById("loadError").style.display = "flex";
+  document.getElementById("loadError").firstElementChild.innerHTML =
+    "WebGL non disponibile su questo browser.<br>Prova a ricaricare o aggiorna Chrome.";
+  throw e;
+}
+renderer.setClearColor(0xa8c8f0, 1);
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  const le = document.getElementById("loadError");
+  le.style.display = "flex";
+  le.firstElementChild.innerHTML =
+    "Grafica 3D interrotta (context lost).<br>" +
+    '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
+  const bi = document.getElementById("buildInfo");
+  if (bi) bi.textContent = "v2026-12-28d · WebGL: CONTEXT LOST";
+});
+canvas.addEventListener("webglcontextrestored", () => location.reload());
+(function () {
+  const bi = document.getElementById("buildInfo");
+  if (bi) bi.textContent = "v2026-12-28d · WebGL OK · " +
+    renderer.domElement.width + "x" + renderer.domElement.height;
+})();
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa8c8f0);
-scene.fog = new THREE.Fog(0xbcd2f2, 70, 165);
+scene.fog = new THREE.Fog(0xa8c8f0, 90, 210);
 
 const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 300);
 camera.position.set(0, 4.4, 8);
@@ -703,7 +734,7 @@ scene.add(new THREE.HemisphereLight(0xdfeaff, 0x8a7bb8, 1.15));
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
 sun.position.set(9, 18, 5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
 sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -26;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 55;
@@ -721,7 +752,12 @@ function visibleSize() {
 }
 function resize() {
   const { w, h } = visibleSize();
-  viewSize = computeResize(w, h, window.devicePixelRatio || 1);
+  const next = computeResize(w, h, window.devicePixelRatio || 1);
+  // Mai setSize() se il buffer non cambia: setSize cancella il canvas,
+  // e con la barra URL che si muove puo' lasciarlo bianco a ogni frame.
+  if (viewSize && next.bufferW === viewSize.bufferW &&
+      next.bufferH === viewSize.bufferH && next.dpr === viewSize.dpr) return;
+  viewSize = next;
   renderer.setPixelRatio(viewSize.dpr);
   renderer.setSize(viewSize.cssW, viewSize.cssH, false);
   canvas.style.width = viewSize.cssW + "px";
@@ -730,9 +766,15 @@ function resize() {
   camera.fov = viewSize.fov;
   camera.updateProjectionMatrix();
 }
-window.addEventListener("resize", resize);
-window.addEventListener("orientationchange", () => setTimeout(resize, 60));
-if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+let resizeTimer = null;
+function resizeDebounced() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resize, 120);
+}
+window.addEventListener("resize", resizeDebounced);
+window.addEventListener("orientationchange", () => setTimeout(resize, 150));
+if (window.visualViewport)
+  window.visualViewport.addEventListener("resize", resizeDebounced);
 resize();
 
 /* ---------------- canvas textures (original) ---------------- */
@@ -1176,7 +1218,13 @@ function syncCamera(dt, laneVel) {
   // safeguard dimensioni: se il viewport visibile e cambiato senza
   // evento resize (rotazione, barra browser, emulazione), riallinea.
   const vs = visibleSize();
-  if (resizeNeeded(viewSize, vs.w, vs.h, window.devicePixelRatio || 1)) resize();
+  if (resizeNeeded(viewSize, vs.w, vs.h, window.devicePixelRatio || 1)) {
+    // Cambio grosso (rotazione): subito. Piccolo (barra URL): debounce,
+    // mai setSize() a raffica frame dopo frame.
+    if (!viewSize || Math.abs(viewSize.cssW - vs.w) > 40 ||
+        Math.abs(viewSize.cssH - vs.h) > 40) resize();
+    else resizeDebounced();
+  }
   const gx = game ? game.x * LANE_W : 0;
   const gy = game ? game.y : 0;
   const fr = cameraFrame(camera.aspect);
