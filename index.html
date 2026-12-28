@@ -138,6 +138,22 @@
   #handL { left:4vw; top:42vh; }
   #handR { right:4vw; top:40vh; }
   #handB { left:50%; margin-left:-11vmin; bottom:2vh; }
+  .chip-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:10px; }
+  .chip { border:1px solid rgba(255,255,255,.45); background:rgba(10,16,48,.5); color:#fff;
+    border-radius:999px; padding:8px 14px; font-size:13px; font-weight:900; cursor:pointer; }
+  .chip.sel { background:linear-gradient(180deg,#ff4658,#a3122a); }
+  .chip:disabled { opacity:.45; cursor:default; }
+  .mission { display:flex; justify-content:space-between; gap:10px; text-align:left;
+    background:rgba(10,16,48,.55); border-radius:12px; padding:8px 12px; margin-bottom:4px;
+    font-size:14px; font-weight:700; }
+  .mission .mp { color:#ffcf4d; font-weight:900; white-space:nowrap; }
+  #powerHud { position:absolute; left:12px; bottom:calc(max(14px, env(safe-area-inset-bottom)) + 46px);
+    display:flex; gap:6px; flex-wrap:wrap; max-width:70vw; }
+  .pchip { font-size:12.5px; font-weight:900; padding:6px 12px; border-radius:999px;
+    background:rgba(10,16,48,.55); border:1px solid rgba(255,255,255,.4); color:#fff; }
+  #countdown { position:fixed; inset:0; z-index:20; display:flex; align-items:center;
+    justify-content:center; font-size:110px; font-weight:900; pointer-events:none;
+    text-shadow:0 6px 30px rgba(0,0,20,.8); }
   #loadError { position:fixed; inset:0; z-index:40; display:none; align-items:center;
     justify-content:center; padding:24px; text-align:center;
     background:rgba(10,10,26,.94); font-size:17px; font-weight:700; line-height:1.6; }
@@ -154,6 +170,7 @@
     <div id="vsTrack"><div id="vsFill"></div></div>
   </div>
   <div id="scoreHud"></div>
+  <div id="powerHud"></div>
   <div id="skateHud" class="ready">Skate pronto</div>
   <button id="pauseBtn" aria-label="Pausa">❚❚</button>
   <div id="toast"></div>
@@ -176,10 +193,20 @@
       <div class="stat"><div class="v" id="statRank">🥉</div><div class="k">Rank</div></div>
       <div class="stat"><div class="v" id="statPoints">0</div><div class="k">Punti Rank</div></div>
     </div>
+    <div class="chip-row">
+      <button class="chip" id="dailyBtn">📅 Sfida giornaliera</button>
+      <button class="chip" id="soundBtn">🔊 Suoni</button>
+    </div>
+    <div class="label">Missioni · moltiplicatore <span id="multLabel">x1</span></div>
+    <div id="missions"></div>
+    <div class="label">Personaggio · 🪙 <span id="bankLabel">0</span> · 🔑 <span id="keysLabel">0</span></div>
+    <div class="chip-row" id="charShop"></div>
+    <div class="label">Skate</div>
+    <div class="chip-row" id="boardShop"></div>
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28g · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28h · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -196,6 +223,17 @@
     <button class="btn btn-white" id="menuBtn">Menu</button>
   </div>
 </div>
+
+<div id="reviveMenu" class="overlay hidden">
+  <div class="panel">
+    <h1 class="logo" style="font-size:34px">Continuare?</h1>
+    <div class="tagline" id="reviveInfo">Usa una chiave per rianimarti</div>
+    <div id="reviveCount" style="font-size:54px;font-weight:900;color:#ffd166">5</div>
+    <button class="btn btn-play" id="reviveBtn">🔑 RIANIMATI</button>
+    <button class="btn btn-white" id="reviveNoBtn">No, fine run</button>
+  </div>
+</div>
+<div id="countdown" class="hidden">3</div>
 
 <div id="pauseMenu" class="overlay hidden">
   <div class="panel">
@@ -288,6 +326,103 @@ function mulberry32(seed) {
 const OPPONENTS = ["Vortex", "NinjaFox", "Blitz", "Kira", "Tornado", "PixelWolf",
   "Sombra", "Raptor", "Luna", "Falco", "Zero", "Cometa", "Banshee", "Orso"];
 
+/* ================= MECCANICHE (cataloghi puri) =================
+   Regole No Coin: magnete e jetpack NON spawnano (sarebbero trappole
+   sleali); spawnano scarpe, carica skate, chiavi e mystery box.
+   In Classica spawnano tutti. Le chiavi rianimano in entrambe le
+   modalita': il timer No Coin continua a correre e i punti rank
+   finali vengono ridotti (gestito in UI). */
+const POWERUP_DEFS = {
+  jetpack:    { icon: "🚀", label: "Jetpack",    dur: 8,  modes: ["classic"] },
+  magnet:     { icon: "🧲", label: "Magnete",    dur: 10, modes: ["classic"] },
+  sneakers:   { icon: "👟", label: "Scarpe+",    dur: 10, modes: ["classic", "nocoin"] },
+  multiplier: { icon: "✖️2", label: "Punti x2",   dur: 15, modes: ["classic"] },
+  skate:      { icon: "🛹", label: "Skate",      dur: 0,  modes: ["classic", "nocoin"] },
+  key:        { icon: "🔑", label: "Chiave",     dur: 0,  modes: ["classic", "nocoin"] },
+  box:        { icon: "🎁", label: "Mystery Box",dur: 0,  modes: ["classic", "nocoin"] },
+};
+const CHARACTERS = [
+  { id: "rosa",   name: "Rosa",   price: 0,    torso: 0xff4fa3, legs: 0x2456d6, hair: 0x14141c, css: "#ff4fa3" },
+  { id: "blu",    name: "Blu",    price: 150,  torso: 0x2e7bff, legs: 0x23232e, hair: 0x3a2410, css: "#2e7bff" },
+  { id: "verde",  name: "Verde",  price: 300,  torso: 0x22c55e, legs: 0x7c3aed, hair: 0x111827, css: "#22c55e" },
+  { id: "viola",  name: "Viola",  price: 600,  torso: 0x8b4dff, legs: 0x111827, hair: 0xffd23e, css: "#8b4dff" },
+  { id: "oro",    name: "Oro",    price: 1200, torso: 0xffc21a, legs: 0xb45309, hair: 0x111827, css: "#ffc21a" },
+];
+const BOARDS = [
+  { id: "rossa",  name: "Rossa",  price: 0,   color: 0xff3b4e, css: "#ff3b4e" },
+  { id: "ciano",  name: "Ciano",  price: 200, color: 0x19b8d6, css: "#19b8d6" },
+  { id: "neon",   name: "Neon",   price: 500, color: 0x37d67a, css: "#37d67a" },
+  { id: "galaxy", name: "Galaxy", price: 900, color: 0x8b4dff, css: "#8b4dff" },
+];
+function defaultProfile() {
+  return { bank: 0, keys: 0, ownedChars: ["rosa"], ownedBoards: ["rossa"],
+           char: "rosa", board: "rossa" };
+}
+/* Compra/seleziona cosmetici. Ritorna {ok, reason}. Puro e testabile. */
+function shopAction(profile, kind, id) {
+  const cat = kind === "char" ? CHARACTERS : BOARDS;
+  const item = cat.find(i => i.id === id);
+  if (!item) return { ok: false, reason: "missing" };
+  const owned = kind === "char" ? profile.ownedChars : profile.ownedBoards;
+  if (!owned.includes(id)) {
+    if (profile.bank < item.price) return { ok: false, reason: "coins" };
+    profile.bank -= item.price; owned.push(id);
+  }
+  if (kind === "char") profile.char = id; else profile.board = id;
+  return { ok: true };
+}
+const MISSION_POOL = [
+  { id: "jump30",    text: "Salta 30 volte",              stat: "jumps",       target: 30 },
+  { id: "slide20",   text: "Scivola 20 volte",            stat: "slides",      target: 20 },
+  { id: "coins150",  text: "Raccogli 150 monete",         stat: "coins",       target: 150 },
+  { id: "survive60", text: "Sopravvivi 60s in una run",  stat: "bestSurvive", target: 60, single: true },
+  { id: "skate5",    text: "Usa lo skate 5 volte",        stat: "skateUses",   target: 5 },
+  { id: "near10",    text: "Sfiora 10 treni",             stat: "nearMiss",    target: 10 },
+  { id: "dist2000",  text: "Corri 2000 m in totale",      stat: "distance",    target: 2000 },
+  { id: "box3",      text: "Apri 3 mystery box",          stat: "boxes",       target: 3 },
+  { id: "power8",    text: "Prendi 8 power-up",           stat: "powerups",    target: 8 },
+  { id: "lane60",    text: "Cambia corsia 60 volte",      stat: "laneChanges", target: 60 },
+];
+function defaultMissions() { return { set: 0, progress: [0, 0, 0], mult: 1, done: 0 }; }
+function activeMissions(state) {
+  const out = [];
+  for (let i = 0; i < 3; i++)
+    out.push(MISSION_POOL[(state.set * 3 + i) % MISSION_POOL.length]);
+  return out;
+}
+/* Applica le statistiche di una run alle missioni attive.
+   Completare tutte e 3 alza il moltiplicatore base (+1, max x5)
+   e passa al set successivo. Ritorna quante missioni completate ora. */
+function applyRunToMissions(state, stats) {
+  let completedNow = 0;
+  const act = activeMissions(state);
+  for (let i = 0; i < 3; i++) {
+    const m = act[i];
+    const gain = m.single ? Math.max(0, (stats[m.stat] || 0) - state.progress[i])
+                          : (stats[m.stat] || 0);
+    if (state.progress[i] < m.target) {
+      state.progress[i] = Math.min(m.target, state.progress[i] + gain);
+      if (state.progress[i] >= m.target) completedNow++;
+    }
+  }
+  if (act.every((m, i) => state.progress[i] >= m.target)) {
+    state.done += 3; state.set++;
+    state.progress = [0, 0, 0];
+    state.mult = Math.min(5, state.mult + 1);
+  }
+  return completedNow;
+}
+/* Seed giornaliero: stessa pista per tutti quel giorno. */
+function dailySeed(dateStr) {
+  let h = 2166136261;
+  for (const ch of String(dateStr)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function todayStr(d = new Date()) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+         "-" + String(d.getDate()).padStart(2, "0");
+}
+
 /* Un gesto = UNA azione. Direzione bloccata al primo superamento
    soglia; il resto dello swipe (anche lungo/veloce/diagonale) viene
    ignorato finche' il dito non si alza + cooldown 120ms. Cosi' uno
@@ -341,6 +476,18 @@ class Game {
     this.slideT = 0;
     this.invulnT = 0;
     this.skate = { state: "ready", t: 0 };  // ready | active | cool
+    // meccaniche: power-up, chiavi, moltiplicatore, statistiche missioni
+    this.powerups = [];            // {type, lane, z, y, taken}
+    this.effects = { magnet: 0, jetpack: 0, sneakers: 0, multiplier: 0 };
+    this.keys = Math.max(0, opts.keys | 0);
+    this.multiplierBase = Math.max(1, opts.multiplierBase || 1);
+    this.boxCoins = 0;             // monete mystery box -> banca
+    this.revivesUsed = 0;
+    this.jetCoinT = 0;
+    this.powerRng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0); // stream separato: pista invariata
+    this.nextPowerChunk = 5 + ((this.powerRng() * 4) | 0);
+    this.stats = { jumps: 0, slides: 0, laneChanges: 0, skateUses: 0,
+      nearMiss: 0, coins: 0, powerups: 0, boxes: 0, distance: 0, bestSurvive: 0 };
     // mondo
     this.obstacles = [];           // {type:'train'|'barrier'|'beam', lane, z, len, hue}
     this.coinList = [];            // {lane, z, y, taken}
@@ -368,6 +515,7 @@ class Game {
     n = Math.max(-1, Math.min(1, n));
     if (n === this.lane) return;
     this.laneFrom = this.x; this.lane = n; this.laneT = 0;
+    this.stats.laneChanges++;
   }
   input(action) {
     if (this.state !== "playing") return;
@@ -384,13 +532,19 @@ class Game {
       } else this._setLane(this.lane + dir);
     }
     else if (action === "jump") {
-      if (this.grounded) { this.vy = JUMP_V; this.grounded = false; this.slideT = 0; this.events.push({ type: "jump" }); }
+      if (this.grounded && this.effects.jetpack <= 0) {
+        this.vy = JUMP_V * (this.effects.sneakers > 0 ? 1.45 : 1);
+        this.grounded = false; this.slideT = 0; this.stats.jumps++;
+        this.events.push({ type: "jump" });
+      }
     } else if (action === "slide") {
+      if (this.slideT <= 0) this.stats.slides++;
       this.slideT = 0.68;
       if (!this.grounded) this.vy = Math.min(this.vy, -16);   // caduta rapida
     } else if (action === "skate") {
       if (this.skate.state === "ready") {
         this.skate = { state: "active", t: SKATE_TIME };
+        this.stats.skateUses++;
         this.events.push({ type: "skateOn" });
       }
     }
@@ -488,6 +642,20 @@ class Game {
         this.coinList.push({ lane, z: z0 + i * 1.6, y: yy, taken: false });
       }
     }
+    // power-up: ogni ~6-9 chunk, nella corsia sicura (mai un blocco:
+    // e' un pickup opzionale e sempre benefico nelle modalita' in cui
+    // spawna; magnete/jetpack solo Classica, vedi POWERUP_DEFS)
+    if (this.chunkCount >= this.nextPowerChunk) {
+      this.nextPowerChunk = this.chunkCount + 6 + ((this.powerRng() * 4) | 0);
+      const types = Object.keys(POWERUP_DEFS)
+        .filter(k => POWERUP_DEFS[k].modes.includes(this.mode));
+      const weights = { jetpack: 2, magnet: 3, sneakers: 3, multiplier: 2,
+                        skate: 3, key: 1.2, box: 2 };
+      let tot = 0; for (const k of types) tot += weights[k];
+      let roll = this.powerRng() * tot, type = types[0];
+      for (const k of types) { roll -= weights[k]; if (roll <= 0) { type = k; break; } }
+      this.powerups.push({ type, lane: safe, z: z + 7, y: 0.95, taken: false });
+    }
     // spaziatura: tempo di reazione sempre >= ~0.8s anche a velocità max
     const gap = 16.5 + rng() * 5 - diff * 1.5;   // >=15: reazione ok a velocità max
     this.nextChunkZ = z + gap;
@@ -522,10 +690,35 @@ class Game {
       const dir = this.pendingLane; this.pendingLane = null;
       this._setLane(this.lane + dir);
     }
+    // effetti power-up a tempo
+    for (const k in this.effects) if (this.effects[k] > 0) {
+      this.effects[k] -= dt;
+      if (this.effects[k] <= 0) {
+        this.effects[k] = 0;
+        this.events.push({ type: "effectOff", effect: k });
+        if (k === "jetpack") { this.vy = 0; this.invulnT = Math.max(this.invulnT, 2.2); }
+      }
+    }
+    const flying = this.effects.jetpack > 0;
+    if (flying) {
+      // volo sopra tutto: sale a quota 6.5 e ci resta; file di monete in aria
+      this.grounded = false; this.slideT = 0;
+      this.y += (6.5 - this.y) * Math.min(1, dt * 2.4);
+      this.vy = 0;
+      this.jetCoinT -= dt;
+      if (this.jetCoinT <= 0) {
+        this.jetCoinT = 0.55;
+        const lane = LANES[(this.powerRng() * 3) | 0];
+        for (let i = 0; i < 4; i++)
+          this.coinList.push({ lane, x: lane, z: this.dist + 26 + i * 1.7, y: 7.05, taken: false });
+        this.coinList.sort((a, b) => a.z - b.z);
+      }
+    }
     // verticale con superfici: terra (0), rampe (salita graduale), tetti treni
     const support = this._supportAt(this.x, this.dist, prevX, prevY);
     this.supportY = support;
-    if (this.grounded) {
+    if (flying) { /* quota gestita sopra */ }
+    else if (this.grounded) {
       if (support >= this.y - 0.02 && support - this.y <= 0.45) {
         this.y = support; this.vy = 0;               // segue rampa/tetto/terra
       } else if (support < this.y - 0.02) {
@@ -533,7 +726,7 @@ class Game {
       }
       // support molto più alto = muso/fianco treno: ci pensa _collide (crash)
     }
-    if (!this.grounded) {
+    if (!this.grounded && !flying) {
       this.vy -= GRAVITY * dt;
       this.y += this.vy * dt;
       if (this.vy <= 0 && this.y <= support && prevY >= support - 0.35) {
@@ -571,7 +764,39 @@ class Game {
       this.coinList = this.coinList.filter(c => c.z >= cut && !c.taken);
     if (this.safePath.length && this.safePath[0].z < cut)
       this.safePath = this.safePath.filter(p => p.z >= cut);
-    this.score = Math.floor(this.dist) + this.coins * 5;
+    // magnete: attira le monete vicine verso il giocatore
+    if (this.effects.magnet > 0) {
+      for (const c of this.coinList) {
+        if (c.taken) continue;
+        const dz = c.z - this.dist;
+        if (dz < -1 || dz > 20) continue;
+        if (c.x == null) c.x = c.lane;
+        const pull = Math.min(1, dt * 5.5);
+        c.x += (this.x - c.x) * pull;
+        c.y += ((this.y + 0.55) - c.y) * pull;
+        if (dz > 0.4) c.z -= Math.min(dz - 0.2, dt * 14);
+      }
+    }
+    // sfiorato: passaggio vicino al fianco di un treno
+    for (const o of this.obstacles) {
+      if (o.type !== "train" || o.nearCounted) continue;
+      if (o.z > this.dist) break;
+      if (this.dist > o.z + o.len) { o.nearCounted = true; continue; }
+      const dx = Math.abs(this.x - o.lane);
+      if (dx >= PLAYER_HALF + OBS_HALF && dx < 1.35 && this.y < TRAIN_H - 0.25 &&
+          this.effects.jetpack <= 0) {
+        o.nearCounted = true;
+        this.stats.nearMiss++;
+        this.events.push({ type: "nearMiss" });
+      }
+    }
+    if (this.powerups.length && this.powerups[0].z < cut)
+      this.powerups = this.powerups.filter(u => u.z >= cut && !u.taken);
+    this.stats.distance = Math.floor(this.dist);
+    this.stats.bestSurvive = Math.max(this.stats.bestSurvive, this.time);
+    const mult = this.multiplierBase * (this.effects.multiplier > 0 ? 2 : 1);
+    this.score = Math.floor((Math.floor(this.dist) + this.coins * 5 +
+      this.stats.nearMiss * 10) * mult);
     const prog = this.mode === "nocoin" ? this.time : this.score;
     if (!this.vsWon && prog >= this.vsTarget) {
       this.vsWon = true;
@@ -604,6 +829,7 @@ class Game {
   _collide(prevDist, newDist) {
     const p0 = prevDist - 0.30, p1 = newDist + 0.30;
     for (const o of this.obstacles) {
+      if (this.effects.jetpack > 0) break;   // in volo sopra tutto
       if (o.z > p1) break;                       // ordinati per z crescente
       if (o.z + o.len < p0) continue;
       if (Math.abs(this.x - o.lane) >= PLAYER_HALF + OBS_HALF) continue;
@@ -617,13 +843,74 @@ class Game {
     }
     for (const c of this.coinList) {
       if (c.taken || c.z < p0 || c.z > p1) continue;
-      if (Math.abs(this.x - c.lane) >= PLAYER_HALF + COIN_R) continue;
+      if (Math.abs(this.x - (c.x != null ? c.x : c.lane)) >= PLAYER_HALF + COIN_R) continue;
       if (Math.abs((this.y + 0.55) - c.y) > 0.85) continue;
       c.taken = true;
       if (this.mode === "nocoin") { this._die("coin"); return; }
-      this.coins++;
+      this.coins++; this.stats.coins++;
       this.events.push({ type: "coin", lane: c.lane, z: c.z, y: c.y });
     }
+    for (const u of this.powerups) {
+      if (u.taken || u.z < p0 || u.z > p1) continue;
+      if (Math.abs(this.x - u.lane) >= PLAYER_HALF + 0.42) continue;
+      if (Math.abs((this.y + 0.55) - u.y) > 1.15) continue;
+      u.taken = true;
+      this._applyPowerup(u.type);
+    }
+  }
+
+  _applyPowerup(type) {
+    this.stats.powerups++;
+    const def = POWERUP_DEFS[type];
+    if (type === "key") {
+      this.keys++;
+      this.events.push({ type: "powerup", power: type, label: "Chiave! Ora ne hai " + this.keys });
+    } else if (type === "skate") {
+      if (this.skate.state !== "active") this.skate = { state: "ready", t: 0 };
+      this.events.push({ type: "powerup", power: type, label: "Skate carico!" });
+    } else if (type === "box") {
+      this.stats.boxes++;
+      const roll = this.powerRng();
+      let reward;
+      if (roll < 0.34) {
+        const n = 20 + ((this.powerRng() * 41) | 0);
+        this.boxCoins += n; reward = "+" + n + " monete";
+      } else if (roll < 0.55) {
+        this.keys++; reward = "una chiave!";
+      } else if (roll < 0.78) {
+        if (this.skate.state !== "active") this.skate = { state: "ready", t: 0 };
+        reward = "skate carico!";
+      } else if (this.mode === "classic") {
+        this.effects.multiplier = POWERUP_DEFS.multiplier.dur;
+        reward = "punti x2!";
+      } else {
+        this.effects.sneakers = POWERUP_DEFS.sneakers.dur;
+        reward = "scarpe+!";
+      }
+      this.events.push({ type: "box", reward });
+    } else {
+      this.effects[type] = def.dur;
+      if (type === "jetpack") { this.grounded = false; this.slideT = 0; }
+      this.events.push({ type: "powerup", power: type, label: def.label + "!" });
+    }
+  }
+
+  /* Rianimazione con chiave: timer continua, zona davanti ripulita,
+     invulnerabilita' breve. Ritorna true se riuscita. */
+  revive() {
+    if ((this.state !== "dying" && this.state !== "over") || this.keys <= 0)
+      return false;
+    this.keys--; this.revivesUsed++;
+    this.state = "playing"; this.deathCause = null;
+    this.y = 0; this.vy = 0; this.grounded = true; this.slideT = 0;
+    this.effects.jetpack = 0;
+    this.invulnT = 2.5;
+    const clearUntil = this.dist + 20;
+    this.obstacles = this.obstacles.filter(o => o.z + o.len < this.dist - 2 || o.z > clearUntil);
+    if (this.mode === "nocoin")
+      this.coinList = this.coinList.filter(c => c.z < this.dist - 2 || c.z > clearUntil);
+    this.events.push({ type: "revive" });
+    return true;
   }
 
   _crash(obstacle) {
@@ -750,6 +1037,9 @@ function chooseRendererMode(canvas, makeCanvas) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN,
+    POWERUP_DEFS, CHARACTERS, BOARDS, defaultProfile, shopAction,
+    MISSION_POOL, defaultMissions, activeMissions, applyRunToMissions,
+    dailySeed, todayStr,
     cameraFrame, computeResize, resizeNeeded, projectNDC, shouldShowHands,
     tryCreateGLContext, chooseRendererMode, GL_ATTRS, GL_ATTEMPTS };
 }
@@ -772,6 +1062,38 @@ let mode = store.get("mode", "nocoin");
 let rankPoints = store.get("points", 0);
 let bests = store.get("bests", { nocoin: 0, classic: 0 });
 let boards = store.get("boards", { nocoin: [], classic: [] });
+let profile = Object.assign(defaultProfile(), store.get("profile", {}));
+let missions = Object.assign(defaultMissions(), store.get("missions", {}));
+let dailyBest = store.get("dailyBest", {});
+let dailyRun = false;              // prossima run = sfida giornaliera
+let soundOn = store.get("sound", true);
+/* suoni WebAudio: bleep sintetizzati, nessun file esterno */
+let audioCtx = null;
+function beep(freq, dur, type, vol, slideTo) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(vol || 0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* audio non disponibile */ }
+}
+const SFX = {
+  coin: () => beep(1320, 0.09, "square", 0.05, 1760),
+  jump: () => beep(420, 0.14, "sine", 0.09, 760),
+  slide: () => beep(300, 0.16, "sawtooth", 0.04, 140),
+  crash: () => beep(160, 0.4, "sawtooth", 0.16, 50),
+  power: () => { beep(660, 0.12, "square", 0.07); setTimeout(() => beep(990, 0.16, "square", 0.07), 90); },
+  box: () => { beep(523, 0.12, "square", 0.08); setTimeout(() => beep(784, 0.12, "square", 0.08), 110);
+               setTimeout(() => beep(1046, 0.22, "square", 0.08), 220); },
+  near: () => beep(880, 0.08, "sine", 0.06, 1240),
+  revive: () => beep(520, 0.3, "sine", 0.12, 1040),
+};
 
 let screen = "splash";   // splash | menu | playing | paused | dying | results
 let game = null;
@@ -812,7 +1134,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28g · " + (renderMode === "2d"
+  return "v2026-12-28h · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -835,7 +1157,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28g · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28h · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;
@@ -1235,6 +1557,31 @@ const coinPool = [];
 }
 
 /* ---------------- particelle 3D semplici ---------------- */
+/* power-up 3D: sprite con icona, galleggiano e ruotano */
+const powerTex = {};
+for (const k in POWERUP_DEFS)
+  powerTex[k] = makeTex(128, 128, (g, w, h) => {
+    g.fillStyle = "rgba(255,255,255,.92)";
+    g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill();
+    g.lineWidth = 7; g.strokeStyle = "#ff3b4e"; g.stroke();
+    g.font = "58px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POWERUP_DEFS[k].icon, 64, 68);
+  });
+const powerPool = [];
+for (let i = 0; i < 10; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: powerTex.box, transparent: true }));
+  sp.scale.set(1.15, 1.15, 1); sp.visible = false; scene.add(sp); powerPool.push(sp);
+}
+/* fiamme jetpack */
+const jetMesh = new THREE.Group();
+for (const fx of [-0.3, 0.3]) {
+  const tank = box(0.3, 0.85, 0.3, 0xb8c4d8, fx, 1.15, 0.52);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.85, 10),
+    new THREE.MeshBasicMaterial({ color: 0xff8a1a }));
+  flame.rotation.x = Math.PI; flame.position.set(fx, 0.42, 0.52);
+  flame.name = "flame"; jetMesh.add(tank, flame);
+}
+jetMesh.visible = false; pBody.add(jetMesh);
 const particles = [];
 {
   const geo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
@@ -1342,11 +1689,27 @@ function syncWorld(t) {
       if (ci >= coinPool.length) break;
       const m = coinPool[ci++];
       m.visible = true;
-      m.position.set(c.lane * LANE_W, c.y + 0.35, -rel);
+      m.position.set((c.x != null ? c.x : c.lane) * LANE_W, c.y + 0.35, -rel);
       m.rotation.y = t * 4 + c.z;
     }
   }
   for (let i = ci; i < coinPool.length; i++) coinPool[i].visible = false;
+  let pi = 0;
+  if (game) {
+    for (const u of game.powerups) {
+      if (u.taken) continue;
+      const rel = u.z - dist;
+      if (rel > 110 || rel < -6) continue;
+      if (pi >= powerPool.length) break;
+      const m = powerPool[pi++];
+      m.visible = true;
+      m.material.map = powerTex[u.type];
+      m.position.set(u.lane * LANE_W, u.y + 0.45 + Math.sin(t * 3.4 + u.z) * 0.14, -rel);
+      const pulse = 1.08 + Math.sin(t * 5 + u.z) * 0.1;
+      m.scale.set(pulse, pulse, 1);
+    }
+  }
+  for (let i = pi; i < powerPool.length; i++) powerPool[i].visible = false;
 }
 
 /* ---------------- personaggio: posa/animazione ---------------- */
@@ -1359,6 +1722,10 @@ function syncPlayer(dt, t) {
   if (screen === "menu" || screen === "splash") runPhase += dt * 7;
   const skating = game && game.skate.state === "active" && screen !== "menu";
   skateMesh.visible = !!skating;
+  jetMesh.visible = !!(game && game.effects.jetpack > 0 && screen !== "menu");
+  if (jetMesh.visible)
+    for (const f of jetMesh.children)
+      if (f.name === "flame") f.scale.y = 0.8 + Math.random() * 0.55;
   const bob = game && !game.grounded ? 0 : Math.abs(Math.sin(runPhase)) * 0.09;
   player.position.set(gx * LANE_W, gy + (skating ? 0.18 : 0) + bob, 0);
   const laneVel = dt > 0 ? (gx - prevX) / dt : 0;
@@ -1380,8 +1747,6 @@ function syncPlayer(dt, t) {
     legL.rotation.x = 0.25; legR.rotation.x = -0.25;
     skateMesh.rotation.y = clamp(-laneVel * 0.2, -0.6, 0.6);
   } else {
-    R(-u * 0.36 + legSwing * u * 0.4, feet.y - u * 0.12, u * 0.36, u * 0.12, "#f2f2f5");
-    R(u * 0.04 - legSwing * u * 0.4, feet.y - u * 0.12, u * 0.36, u * 0.12, "#f2f2f5");
     // braccia spalancate come nel video + swing corsa
     armL.rotation.set(swing * 0.85, 0, 0.95);
     armR.rotation.set(-swing * 0.85, 0, -0.95);
@@ -1482,7 +1847,7 @@ function setHands(p) {
 
 /* ---------------- UI ---------------- */
 function show(id) {
-  for (const s of ["menu", "results", "pauseMenu", "hud"])
+  for (const s of ["menu", "results", "pauseMenu", "hud", "reviveMenu"])
     $(s).classList.toggle("hidden", s !== id && !(id === "playing" && s === "hud"));
   if (id === "playing") $("hud").classList.remove("hidden");
 }
@@ -1502,6 +1867,29 @@ function boardHTML(list, m) {
     '<span class="sc">' + (m === "nocoin" ? fmtTime(e.value) : e.value + " pt") + '</span></div>'
   ).join("");
 }
+function applySkin() {
+  const ch = CHARACTERS.find(c => c.id === profile.char) || CHARACTERS[0];
+  const bd = BOARDS.find(b => b.id === profile.board) || BOARDS[0];
+  torso.material.color.set(ch.torso);
+  armL.children[0].material.color.set(ch.torso);
+  armR.children[0].material.color.set(ch.torso);
+  legL.children[0].material.color.set(ch.legs);
+  legR.children[0].material.color.set(ch.legs);
+  hair.material.color.set(ch.hair); hairBack.material.color.set(ch.hair);
+  if (skateMesh.children[0]) skateMesh.children[0].material.color.set(bd.color);
+}
+function shopHTML(kind) {
+  const cat = kind === "char" ? CHARACTERS : BOARDS;
+  const owned = kind === "char" ? profile.ownedChars : profile.ownedBoards;
+  const sel = kind === "char" ? profile.char : profile.board;
+  return cat.map(i => {
+    const has = owned.includes(i.id);
+    return '<button class="chip' + (sel === i.id ? " sel" : "") + '" data-kind="' + kind +
+      '" data-id="' + i.id + '"' + (!has && profile.bank < i.price ? " disabled" : "") + '>' +
+      '<span style="color:' + i.css + '">●</span> ' + i.name +
+      (has ? "" : " · 🪙" + i.price) + '</button>';
+  }).join("");
+}
 function refreshMenu() {
   $("modeNocoin").classList.toggle("active", mode === "nocoin");
   $("modeClassic").classList.toggle("active", mode === "classic");
@@ -1515,21 +1903,48 @@ function refreshMenu() {
   $("boardTitle").textContent = mode === "nocoin"
     ? "Classifica No Coin" : "Classifica Classica";
   $("board").innerHTML = boardHTML(boards[mode], mode);
-  $("howto").innerHTML = mode === "nocoin"
+  $("bankLabel").textContent = profile.bank;
+  $("keysLabel").textContent = profile.keys;
+  $("multLabel").textContent = "x" + missions.mult;
+  $("soundBtn").textContent = soundOn ? "🔊 Suoni" : "🔇 Suoni";
+  const today = todayStr();
+  $("dailyBtn").textContent = "📅 Sfida giornaliera" +
+    (dailyBest[today] != null ? " · record " +
+      (mode === "nocoin" ? fmtTime(dailyBest[today]) : dailyBest[today] + " pt") : "");
+  $("dailyBtn").classList.toggle("sel", dailyRun);
+  const act = activeMissions(missions);
+  $("missions").innerHTML = act.map((m, i) =>
+    '<div class="mission"><span>' + m.text + '</span><span class="mp">' +
+    Math.min(missions.progress[i], m.target) + "/" + m.target + '</span></div>').join("");
+  $("charShop").innerHTML = shopHTML("char");
+  $("boardShop").innerHTML = shopHTML("board");
+  for (const el of document.querySelectorAll("[data-kind]"))
+    el.onclick = () => {
+      const r = shopAction(profile, el.dataset.kind, el.dataset.id);
+      if (r.ok) { store.set("profile", profile); applySkin(); SFX.power(); }
+      refreshMenu();
+    };
+  applySkin();
+  $("howto").innerHTML = (mode === "nocoin"
     ? "🚫🪙 <b>No Coin:</b> le monete sono trappole, la prima che tocchi chiude la run. " +
       "Batti il tempo dell'avversario 1v1 per guadagnare punti rank.<br>" +
-      "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni e corri sopra!<br>" +
-      "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹 (ti salva dagli urti, non dalle monete).<br>" +
-      "⌨️ Frecce/WASD, <b>spazio = skate</b>, P = pausa."
+      "🎁 <b>Power-up No Coin:</b> 👟 scarpe+ (salto alto), 🛹 carica skate, 🔑 chiave, 🎁 mystery box. " +
+      "Magnete e jetpack qui NON compaiono.<br>"
     : "⭐ <b>Classica:</b> raccogli monete (+5) e vai lontano. Batti il punteggio dell'avversario 1v1.<br>" +
-      "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni e corri sopra!<br>" +
-      "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹.<br>" +
+      "🎁 <b>Power-up:</b> 🚀 jetpack (voli 8s), 🧲 magnete (10s), 👟 scarpe+ (salto alto), " +
+      "✖️2 punti doppi, 🛹 skate, 🔑 chiave, 🎁 mystery box.<br>") +
+      "🔑 <b>Chiavi:</b> quando muori puoi rianimarti (il timer continua, punti rank ridotti).<br>" +
+      "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni. Sfiorare un treno = bonus!<br>" +
+      "🎯 <b>Missioni:</b> completale per alzare il moltiplicatore. 🪙 Le monete Classica vanno in banca per personaggi/skate.<br>" +
+      "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹 (salva dagli urti, non dalle monete).<br>" +
       "⌨️ Frecce/WASD, <b>spazio = skate</b>, P = pausa.";
   fetchGlobalBoard();
 }
 function setMode(m) { mode = m; store.set("mode", m); refreshMenu(); }
 $("modeNocoin").onclick = () => setMode("nocoin");
 $("modeClassic").onclick = () => setMode("classic");
+$("dailyBtn").onclick = () => { dailyRun = !dailyRun; refreshMenu(); };
+$("soundBtn").onclick = () => { soundOn = !soundOn; store.set("sound", soundOn); refreshMenu(); };
 $("playerName").addEventListener("change", e => {
   playerName = e.target.value.trim().slice(0, 16) || "Koyaa";
   store.set("name", playerName);
@@ -1538,7 +1953,11 @@ $("playerName").addEventListener("change", e => {
 function startRun() {
   playerName = $("playerName").value.trim().slice(0, 16) || playerName || "Koyaa";
   store.set("name", playerName);
-  game = new Game({ mode, best: bests[mode] });
+  game = new Game({ mode, best: bests[mode], keys: profile.keys,
+    multiplierBase: missions.mult,
+    seed: dailyRun ? dailySeed(todayStr() + ":" + mode) : undefined });
+  game._daily = dailyRun; dailyRun = false;
+  beep(660, 0.08, "sine", 0.05);   // sblocca audio con gesto utente
   game.start();
   shake = 0; deathT = 0; prevX = 0;
   hideHands(); resize(); resetGameplayCamera();
@@ -1559,9 +1978,11 @@ function pauseGame() {
   if (screen !== "playing") return;
   screen = "paused"; hideHands(); show("pauseMenu"); $("hud").classList.remove("hidden");
 }
+let countdownT = 0;
 function resumeGame() {
   if (screen !== "paused") return;
-  screen = "playing"; hideHands(); show("playing");
+  screen = "countdown"; countdownT = 3.2; hideHands(); show("playing");
+  $("countdown").classList.remove("hidden");
 }
 $("playBtn").onclick = startRun;
 $("againBtn").onclick = startRun;
@@ -1574,9 +1995,22 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && screen === "playing") pauseGame();
 });
 
-let resultSaved = false;
+let resultSaved = false, reviveT = 0;
+function offerRevive() {
+  screen = "revive"; reviveT = 5; hideHands();
+  $("reviveInfo").textContent = "Usa 1 chiave per rianimarti (ne hai " + game.keys +
+    "). Il timer continua, punti rank ridotti.";
+  show("reviveMenu"); $("hud").classList.remove("hidden");
+}
+$("reviveBtn").onclick = () => {
+  if (game && game.revive()) {
+    profile.keys = game.keys; store.set("profile", profile);
+    screen = "playing"; show("playing"); drainEvents();
+  }
+};
+$("reviveNoBtn").onclick = () => showResults();
 function onDeath() {
-  screen = "dying"; deathT = 0; resultSaved = false; shake = 16; hideHands();
+  screen = "dying"; deathT = 0; resultSaved = false; shake = 16; hideHands(); SFX.crash();
   burst(game.x * LANE_W, game.y + 1.2, 0,
     game.deathCause === "coin" ? 0xffd23e : 0xff3b4e, 26, 3.2);
 }
@@ -1592,7 +2026,21 @@ function showResults() {
     boards[mode].sort((a, b) => b.value - a.value);
     boards[mode] = boards[mode].slice(0, 20);
     store.set("boards", boards);
-    const delta = game.vsWon ? (mode === "nocoin" ? 25 : 20) : (mode === "nocoin" ? -15 : -10);
+    let delta = game.vsWon ? (mode === "nocoin" ? 25 : 20) : (mode === "nocoin" ? -15 : -10);
+    if (game.revivesUsed > 0) delta = Math.round(delta / 2);  // chiave usata: punti ridotti
+    profile.bank += (mode === "classic" ? game.coins : 0) + game.boxCoins;
+    profile.keys = game.keys;
+    store.set("profile", profile);
+    const doneNow = applyRunToMissions(missions, game.stats);
+    store.set("missions", missions);
+    if (doneNow > 0) game._missionsDone = doneNow;
+    if (game._daily) {
+      const today = todayStr();
+      if (dailyBest[today] == null || value > dailyBest[today]) {
+        dailyBest[today] = mode === "nocoin" ? +value.toFixed(2) : value;
+        store.set("dailyBest", dailyBest);
+      }
+    }
     rankPoints = Math.max(0, rankPoints + delta);
     store.set("points", rankPoints);
     game._delta = delta;
@@ -1604,6 +2052,10 @@ function showResults() {
   $("finalRank").textContent = r.icon + " " + r.name +
     (mode === "classic" ? " · " + game.coins + " monete" + " · " + Math.floor(game.dist) + " m" : "");
   $("newBest").classList.toggle("hidden", !isBest);
+  if (game._missionsDone)
+    $("newBest").textContent = "🎯 " + game._missionsDone + " missione/i completata/e! Moltiplicatore x" + missions.mult;
+  else $("newBest").textContent = "Nuovo record personale!";
+  if (game._missionsDone) $("newBest").classList.remove("hidden");
   const vr = $("vsResult");
   vr.className = game.vsWon ? "win" : "lose";
   vr.innerHTML = game.vsWon
@@ -1669,15 +2121,31 @@ function updateHUD() {
   else if (game.skate.state === "active") { sk.className = "active"; sk.textContent = "Skate " + game.skate.t.toFixed(0) + "s"; }
   else { sk.className = "cool"; sk.textContent = "Skate tra " + Math.ceil(game.skate.t) + "s"; }
   sk.id = "skateHud";
+  const chips = ["🔑 " + game.keys];
+  const effIcons = { jetpack: "🚀", magnet: "🧲", sneakers: "👟", multiplier: "✖️2" };
+  for (const k in game.effects)
+    if (game.effects[k] > 0)
+      chips.push(effIcons[k] + " " + Math.ceil(game.effects[k]) + "s");
+  if (mode === "classic")
+    chips.push("Moltiplicatore x" + (game.multiplierBase * (game.effects.multiplier > 0 ? 2 : 1)));
+  $("powerHud").innerHTML = chips.map(c => '<span class="pchip">' + c + '</span>').join("");
 }
 
 function drainEvents() {
   if (!game) return;
   for (const ev of game.events.splice(0)) {
-    if (ev.type === "coin")
+    if (ev.type === "coin") {
       burst(ev.lane * LANE_W, ev.y + 0.4, -(ev.z - game.dist), 0xffd23e, 10, 2.2);
+      SFX.coin();
+    }
+    else if (ev.type === "jump") SFX.jump();
+    else if (ev.type === "powerup") { toast(ev.label); SFX.power(); }
+    else if (ev.type === "box") { toast("🎁 Mystery Box: " + ev.reward, 2.2); SFX.box();
+      burst(game.x * LANE_W, game.y + 1.4, 0, 0xff4fa3, 24, 3); }
+    else if (ev.type === "nearMiss") { toast("Sfiorato! +10", 0.9); SFX.near(); }
+    else if (ev.type === "revive") { toast("Rianimato!"); SFX.revive(); }
     else if (ev.type === "skateBreak") {
-      shake = 11; toast("Skate rotto! Sei salvo");
+      shake = 11; toast("Skate rotto! Sei salvo"); SFX.crash();
       burst(game.x * LANE_W, game.y + 0.4, 0, 0xff8a3d, 20, 3);
     }
     else if (ev.type === "skateOn") toast("Skate!");
@@ -1991,10 +2459,23 @@ function draw2D(t, dt) {
       chevrons(x0 + 0.12, x1 - 0.12, 1.28, 2.05, relZ, "#37d67a");
     }
   }
+  function drawPower(u) {
+    const relZ = u.z - dist;
+    if (u.taken || relZ < -1.5 || relZ > 90) return;
+    const p = proj(u.lane * LANE_W, u.y + 0.35 + Math.sin(t * 3.4 + u.z) * 0.12, relZ);
+    const r = 0.62 * unit * p.s;
+    if (r < 3) return;
+    g.fillStyle = "rgba(255,255,255,.94)";
+    g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill();
+    g.lineWidth = Math.max(2, r * 0.12); g.strokeStyle = "#ff3b4e"; g.stroke();
+    g.font = Math.round(r * 1.05) + "px sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POWERUP_DEFS[u.type].icon, p.x, p.y + r * 0.05);
+  }
   function drawCoin(c) {
     const relZ = c.z - dist;
     if (c.taken || relZ < -1.5 || relZ > 90) return;
-    const p = proj(c.lane * LANE_W, c.y, relZ);
+    const p = proj((c.x != null ? c.x : c.lane) * LANE_W, c.y, relZ);
     const r = 0.46 * unit * p.s;
     if (r < 1.4) return;
     const squash = 0.22 + 0.78 * Math.abs(Math.cos(t * 4.2 + c.z * 0.7));
@@ -2025,6 +2506,19 @@ function draw2D(t, dt) {
     const sliding = game && game.sliding;
     const airborne = game && !game.grounded;
     const skating = game && game.skate.state === "active";
+    const skin = CHARACTERS.find(c => c.id === profile.char) || CHARACTERS[0];
+    const boardSkin = BOARDS.find(b => b.id === profile.board) || BOARDS[0];
+    if (game && game.effects.jetpack > 0) {
+      for (const fx of [-0.3, 0.3]) {
+        R(u * fx - u * 0.15, -u * 1.55, u * 0.3, u * 0.8, "#b8c4d8", u * 0.06);
+        g.fillStyle = "#ff8a1a";
+        g.beginPath();
+        g.moveTo(u * fx - u * 0.16, -u * 0.75);
+        g.lineTo(u * fx + u * 0.16, -u * 0.75);
+        g.lineTo(u * fx, -u * (0.15 + Math.random() * 0.25));
+        g.closePath(); g.fill();
+      }
+    }
     if (screen === "playing" && game && game.grounded && !sliding) runPhase += dt * 12;
     const swing = Math.sin(runPhase);
     const bob = (game && game.grounded && !sliding && screen === "playing")
@@ -2034,7 +2528,7 @@ function draw2D(t, dt) {
     const R = (x, y, w, h, col, rad) => { g.fillStyle = col;
       if (rad) rr(x, y, w, h, rad); else g.fillRect(x, y, w, h); };
     if (skating) {
-      R(-u * 0.72, -u * 0.13, u * 1.44, u * 0.10, "#ff3b4e", u * 0.05);
+      R(-u * 0.72, -u * 0.13, u * 1.44, u * 0.10, boardSkin.css, u * 0.05);
       g.fillStyle = "#22222e";
       for (const wx of [-0.5, 0.38]) { g.beginPath();
         g.arc(u * wx, -u * 0.015, u * 0.085, 0, 7); g.fill(); }
@@ -2043,8 +2537,8 @@ function draw2D(t, dt) {
     /* gambe blu animate + scarpe bianche */
     const legSwing = sliding ? 0.55 : airborne ? 0.4 : swing * 0.5;
     const legH = -hipY - u * 0.10;
-    R(-u * 0.36 + legSwing * u * 0.34, hipY, u * 0.31, legH, "#2456d6", u * 0.06);
-    R(u * 0.05 - legSwing * u * 0.34, hipY, u * 0.31, legH, "#1b44ad", u * 0.06);
+    R(-u * 0.36 + legSwing * u * 0.34, hipY, u * 0.31, legH, "#" + skin.legs.toString(16).padStart(6, "0"), u * 0.06);
+    R(u * 0.05 - legSwing * u * 0.34, hipY, u * 0.31, legH, "#" + skin.legs.toString(16).padStart(6, "0"), u * 0.06);
     R(-u * 0.38 + legSwing * u * 0.44, -u * 0.13, u * 0.38, u * 0.13, "#ffffff", u * 0.05);
     R(u * 0.02 - legSwing * u * 0.44, -u * 0.13, u * 0.38, u * 0.13, "#e8ecf5", u * 0.05);
     const torsoH = u * (sliding ? 0.58 : 0.84);
@@ -2056,13 +2550,13 @@ function draw2D(t, dt) {
     for (const sgn of [-1, 1]) {
       const lift = sgn < 0 ? armLift : -armLift;
       const hx = sgn * u * 1.08, hy = shY - u * 0.30 + lift;
-      g.strokeStyle = "#ff4fa3"; g.lineWidth = u * 0.27;
+      g.strokeStyle = skin.css; g.lineWidth = u * 0.27;
       g.beginPath(); g.moveTo(sgn * u * 0.38, shY); g.lineTo(hx, hy); g.stroke();
       g.fillStyle = "#f2c49b";
       g.beginPath(); g.arc(hx, hy, u * 0.17, 0, 7); g.fill();
     }
     /* torso rosa + zaino nero con stella */
-    R(-u * 0.44, torsoY, u * 0.88, torsoH, "#ff4fa3", u * 0.10);
+    R(-u * 0.44, torsoY, u * 0.88, torsoH, skin.css, u * 0.10);
     R(-u * 0.44, torsoY, u * 0.88, u * 0.16, "#e83e8c", u * 0.08);
     R(-u * 0.36, torsoY + u * 0.10, u * 0.72, torsoH - u * 0.18, "#23232e", u * 0.09);
     g.fillStyle = "#ffd23e";
@@ -2087,6 +2581,7 @@ function draw2D(t, dt) {
   if (game) {
     for (const o of game.obstacles) entities.push({ z: o.z - dist, o });
     for (const c of game.coinList) entities.push({ z: c.z - dist, c });
+    for (const u of game.powerups) entities.push({ z: u.z - dist, u });
   } else {
     entities.push({ z: 18, o: { type: "train", lane: -1, z: dist + 18, len: 22, hue: 0.05 } });
     entities.push({ z: 30, o: { type: "train", lane: 1, z: dist + 30, len: 26, hue: 0.62 } });
@@ -2094,9 +2589,10 @@ function draw2D(t, dt) {
       entities.push({ z: 8 + i * 2, c: { lane: 0, z: dist + 8 + i * 2, y: 0.55, taken: false } });
   }
   entities.sort((a, b) => b.z - a.z);
-  for (const e of entities) if (e.z >= 0.5) (e.o ? drawObstacle(e.o) : drawCoin(e.c));
+  const drawEnt = e => e.o ? drawObstacle(e.o) : e.u ? drawPower(e.u) : drawCoin(e.c);
+  for (const e of entities) if (e.z >= 0.5) drawEnt(e);
   drawPlayer();
-  for (const e of entities) if (e.z < 0.5) (e.o ? drawObstacle(e.o) : drawCoin(e.c));
+  for (const e of entities) if (e.z < 0.5) drawEnt(e);
   /* strisce di velocita' ai bordi */
   if (game && screen === "playing" && game.speed > 15) {
     g.strokeStyle = "rgba(255,255,255,.5)"; g.lineCap = "round";
@@ -2133,7 +2629,20 @@ function frame(ts) {
   } else if (screen === "dying") {
     deathT += dt;
     setHands(clamp(deathT / 1.25, 0, 1));
-    if (deathT >= 1.45) showResults();
+    if (deathT >= 1.45) {
+      if (game && game.keys > 0) offerRevive(); else showResults();
+    }
+  } else if (screen === "revive") {
+    reviveT -= dt;
+    $("reviveCount").textContent = Math.max(0, Math.ceil(reviveT));
+    if (reviveT <= 0) showResults();
+  } else if (screen === "countdown") {
+    countdownT -= dt;
+    $("countdown").textContent = countdownT > 0.2 ? Math.ceil(countdownT - 0.2) : "VIA!";
+    if (countdownT <= 0) {
+      $("countdown").classList.add("hidden");
+      screen = "playing"; show("playing");
+    }
   }
   if (!shouldShowHands(screen)) hideHands();  // force-hide ogni frame fuori da dying
   if (renderMode === "2d") {

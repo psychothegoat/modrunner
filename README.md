@@ -85,3 +85,19 @@ in circa un minuto.
 ## Rendering
 
 Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28e).
+
+## Meccaniche (v2026-12-28h)
+- **Power-up** sulla pista: 🚀 jetpack (voli 8s, monete in aria), 🧲 magnete (10s),
+  👟 scarpe+ (salto alto 10s), ✖️2 punti doppi (15s), 🛹 carica skate, 🔑 chiave,
+  🎁 mystery box (monete/chiave/skate/x2 o scarpe+).
+  **Regole No Coin:** magnete, jetpack e x2 NON compaiono; compaiono scarpe+,
+  skate, chiavi e mystery box.
+- **Chiavi:** quando muori puoi rianimarti con una chiave (countdown 5s);
+  il timer No Coin continua e i punti rank sono ridotti.
+- **Missioni:** 3 attive, completarle alza il moltiplicatore base (max x5).
+- **Sfiorato:** passare vicino al fianco di un treno dà bonus.
+- **Negozio:** personaggi (5) e skate (4) cosmetici sbloccabili con le monete
+  guadagnate in Classica (banca salvata).
+- **Sfida giornaliera:** stessa pista per tutto il giorno (seed dalla data),
+  record giornaliero salvato.
+- **Suoni** WebAudio sintetizzati (disattivabili), pausa con countdown 3-2-1.
