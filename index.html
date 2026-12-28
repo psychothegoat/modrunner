@@ -6,7 +6,7 @@
 <title>ModRunner</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#0b1026; font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif; color:#fff; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#7ec8f7; font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif; color:#fff; }
   #wrap { position:fixed; inset:0; }
   canvas { display:block; width:100%; height:100%; touch-action:none; }
 
@@ -41,10 +41,10 @@
 
   /* ---------- Overlay / menu ---------- */
   .overlay { position:absolute; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
-             background:radial-gradient(ellipse at 50% 35%, rgba(20,16,70,.25), rgba(5,6,26,.72)); padding:14px; }
+             background:radial-gradient(ellipse at 50% 35%, rgba(255,255,255,.08), rgba(8,30,80,.55)); padding:14px; }
   .hidden { display:none !important; }
   .panel { width:min(430px,94vw); max-height:94dvh; overflow-y:auto; text-align:center;
-           background:linear-gradient(180deg, rgba(28,24,84,.92), rgba(14,12,52,.94));
+           background:linear-gradient(180deg, rgba(24,90,180,.94), rgba(10,45,110,.96));
            border:3px solid rgba(255,255,255,.22); border-radius:24px; padding:22px 20px 18px;
            box-shadow:0 18px 50px rgba(0,0,0,.55); }
   h1.logo { font-size:clamp(38px,10vw,56px); font-weight:900; line-height:.95; letter-spacing:1px;
@@ -64,6 +64,13 @@
   .btn.secondary:active { box-shadow:0 2px 0 #0d5c99; }
   .controls-help { margin-top:14px; font-size:13px; line-height:1.55; opacity:.92; font-weight:600; }
   .controls-help b { color:#ffd94d; }
+  .mode-row { display:flex; gap:10px; margin-top:14px; }
+  .mode-btn { flex:1; padding:13px 6px; font-size:16px; font-weight:900; letter-spacing:.5px; cursor:pointer;
+              color:#fff; background:rgba(255,255,255,.14); border:3px solid rgba(255,255,255,.3); border-radius:16px; }
+  .mode-btn small { display:block; font-size:11px; font-weight:700; opacity:.85; margin-top:3px; letter-spacing:0; }
+  .mode-btn.selected { background:linear-gradient(180deg,#ff5da2,#e01e5a); border-color:#ffd94d;
+                       box-shadow:0 6px 0 #8f0f38, 0 12px 22px rgba(0,0,0,.35); }
+  #hud-score { min-width:118px; text-align:center; }
 
   /* ---------- Classifica ---------- */
   #leaderboard, .leaderboard-box { margin-top:16px; text-align:left; background:rgba(0,0,0,.28); border:2px solid rgba(255,255,255,.16);
@@ -92,7 +99,7 @@
   <canvas id="game"></canvas>
 
   <div id="hud" class="hidden">
-    <div class="hud-box" id="hud-score"><small>PUNTI</small><span id="score-val">0</span></div>
+    <div class="hud-box" id="hud-score"><small id="score-label">⏱ TEMPO</small><span id="score-val">0:00.0</span></div>
     <div id="hud-right">
       <div class="hud-box" id="hud-coins">🪙 <span id="coins-val">0</span></div>
       <div class="hud-box" id="hud-best">🏆 <span id="best-val">0</span></div>
@@ -109,17 +116,21 @@
   <div class="overlay" id="menu">
     <div class="panel">
       <h1 class="logo">MOD<br><span>RUNNER</span></h1>
-      <p class="tagline">Corri sui binari, schiva i treni lunghi, prendi le monete! 🚇</p>
+      <p class="tagline">🚫🪙 NO COIN RANKED: sopravvivi senza toccare NEMMENO UNA moneta!</p>
       <label class="name-label" for="player-name">IL TUO NOME</label>
       <input id="player-name" maxlength="16" placeholder="Es. Koyaa" autocomplete="off">
+      <div class="mode-row">
+        <button class="mode-btn selected" id="btn-mode-nocoin">🚫🪙 NO COIN<small>Ranked a tempo · 1 moneta = fine</small></button>
+        <button class="mode-btn" id="btn-mode-classic">🪙 CLASSICA<small>Raccogli monete e fai punti</small></button>
+      </div>
       <button class="btn" id="btn-play">▶ GIOCA</button>
       <p class="controls-help">
         📱 <b>Swipe</b> ← → corsia · ↑ salta · ↓ scivola · <b>doppio tap = 🛹 skate</b><br>
         ⌨️ <b>Frecce / WASD</b> muoviti e salta · <b>Spazio = 🛹 skate</b> · <b>P</b> pausa<br>
-        🛹 Lo skate dura 12s e se sbatti si rompe lui al posto tuo!
+        🛹 Lo skate dura 12s e se sbatti si rompe lui al posto tuo — ma NON ti salva dalle monete in No Coin!<br>🖤 Se muori… le mani nere ti prendono.
       </p>
       <div id="leaderboard">
-        <h2>🏆 CLASSIFICA</h2>
+        <h2 id="lb-title">🏆 CLASSIFICA NO COIN</h2>
         <div id="lb-mode"></div>
         <ol id="lb-list"></ol>
         <div id="lb-empty" class="hidden">Ancora nessun punteggio. Sii il primo!</div>
@@ -190,7 +201,10 @@ resize();
 
 /* ---------------- Stato ---------------- */
 const state = {
-  mode: "menu",            // menu | playing | paused | over
+  mode: "menu",            // menu | playing | paused | dying | over
+  gameMode: "nocoin",      // nocoin (ranked a tempo) | classic
+  runTime: 0,              // secondi di sopravvivenza (timer ranked)
+  deathT: 0, deathCause: "",
   distance: 0,             // metri percorsi
   coins: 0,
   speed: START_SPEED,
@@ -208,11 +222,17 @@ const state = {
   startTime: 0,
   submitted: false,
   name: localStorage.getItem("modRunnerName") || "",
-  best: parseInt(localStorage.getItem("modRunnerBest") || "0", 10) || 0
+  best: parseInt(localStorage.getItem("modRunnerBest") || "0", 10) || 0,
+  bestTime: parseFloat(localStorage.getItem("modRunnerBestTime") || "0") || 0
 };
 
 const $ = id => document.getElementById(id);
-const score = () => Math.floor(state.distance) + state.coins * COIN_POINTS;
+const score = () => state.gameMode === "nocoin"
+  ? Math.round(state.runTime * 100)                       // centesimi di secondo
+  : Math.floor(state.distance) + state.coins * COIN_POINTS;
+const RANKS = [[0,"🥉 Bronzo"],[20,"🥈 Argento"],[40,"🥇 Oro"],[60,"💠 Platino"],[90,"💎 Diamante"],[120,"👑 Master"],[180,"🔥 Leggenda"]];
+const rankFor = t => { let r = RANKS[0][1]; for (const [s2,n] of RANKS) if (t >= s2) r = n; return r; };
+function fmtTime(t){ const m=Math.floor(t/60), s2=t-m*60; return m+":"+(s2<10?"0":"")+s2.toFixed(1); }
 
 /* ---------------- Proiezione pseudo-3D ---------------- */
 function horizonY() { return H * 0.335 + Math.sin(state.runPhase * 0.5) * H * 0.0022; }
@@ -256,12 +276,12 @@ function spawnRow() {
       len: types[i]==="block" ? 34 + Math.random()*22 : 0, seed: Math.random()*1000 });
   }
   // Fila di monete in una corsia libera (o sopra una barriera, per premiare il salto)
-  if (Math.random() < 0.75) {
+  if (Math.random() < (state.gameMode === "nocoin" ? 0.9 : 0.75)) {
     const free = lanes.slice(count).filter(l=>!busy.has(l));
     const coinLane = free.length && Math.random() < 0.8
       ? free[Math.floor(Math.random() * free.length)]
       : lanes[Math.floor(Math.random() * count)];
-    const n = 4 + Math.floor(Math.random() * 4);
+    const n = state.gameMode === "nocoin" ? 3 + Math.floor(Math.random() * 3) : 4 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
       state.objects.push({ kind: "coin", lane: coinLane, z: SPAWN_Z + 4 + i * 3.2, taken: false });
     }
@@ -291,9 +311,11 @@ function activateSkate() {
   burstAtPlayer(16, "rgba(55,230,255,", 170, 4, 0.6);
   updateSkateHud();
 }
-// Ritorna true se la partita finisce; con lo skate attivo si rompe lui e sopravvivi
-function crash() {
+// Ritorna true se la partita finisce; con lo skate attivo si rompe lui e sopravvivi.
+// Lo skate salva dagli urti (treni/barriere/travi) ma NON dalle monete in No Coin.
+function crash(hit, cause) {
   const sk = state.skate;
+  if (cause === "coin") { startDeath("coin"); return true; }
   if (sk.invuln > 0) return false;
   if (sk.active) {
     sk.active = false; sk.t = 0; sk.outro = 0.4;
@@ -301,11 +323,32 @@ function crash() {
     state.shake = 12; state.squash = 1;
     burstAtPlayer(30, "rgba(255,120,60,", 260, 5, 0.9);
     burstAtPlayer(18, "rgba(55,230,255,", 200, 4, 0.8);
+    // Rimbalza fuori dal treno: cerca una corsia libera accanto, altrimenti
+    // resta invulnerabile finche' la coda del treno non e' passata del tutto.
+    if (hit && hit.type === "block") {
+      const free = [-1,0,1].filter(l => l !== hit.lane && !state.objects.some(o =>
+        o.kind === "obstacle" && o.type === "block" && o.lane === l &&
+        o.z < 1 && o.z + (o.len || 40) > -1));
+      if (free.length) {
+        free.sort((a,b) => Math.abs(a - state.laneX) - Math.abs(b - state.laneX));
+        state.lane = free[0];
+      } else {
+        sk.invuln = Math.max(sk.invuln, (hit.z + (hit.len || 40) + 1.5) / Math.max(state.speed,1) + 0.4);
+      }
+    }
     updateSkateHud();
     return false;
   }
-  gameOver();
+  startDeath(cause || "crash");
   return true;
+}
+// Morte: le mani nere ti afferrano, poi schermata finale. Timer congelato.
+function startDeath(cause) {
+  if (state.mode !== "playing") return;
+  state.mode = "dying"; state.deathT = 0; state.deathCause = cause;
+  state.shake = 14;
+  burstAtPlayer(22, "rgba(20,20,30,", 200, 6, 0.9);
+  hide("skate-hud");
 }
 function updateSkateHud() {
   const el = $("skate-hud"); if (!el) return;
@@ -379,6 +422,7 @@ function startGame() {
   localStorage.setItem("modRunnerName", state.name);
   state.mode = "playing";
   state.distance = 0; state.coins = 0; state.speed = START_SPEED;
+  state.runTime = 0; state.deathT = 0; state.deathCause = "";
   state.lane = 0; state.laneX = 0; state.jumpY = 0; state.jumpV = 0; state.sliding = 0;
   state.objects = []; state.nextSpawnIn = 45; state.shake = 0;
   state.laneVel = 0; state.lean = 0; state.squash = 0; state.airTime = 0;
@@ -387,7 +431,9 @@ function startGame() {
   state.startTime = performance.now(); state.submitted = false;
   hide("menu"); hide("gameover"); hide("pause-menu"); show("hud"); show("skate-hud");
   updateSkateHud();
-  $("best-val").textContent = state.best;
+  $("best-val").textContent = state.gameMode === "nocoin" ? fmtTime(state.bestTime) : state.best;
+  $("score-label").textContent = state.gameMode === "nocoin" ? "⏱ TEMPO" : "PUNTI";
+  $("hud-coins").firstChild.textContent = state.gameMode === "nocoin" ? "" : "🪙 ";
   updateHud();
 }
 
@@ -403,25 +449,40 @@ function goMenu() {
 
 function gameOver() {
   state.mode = "over";
-  state.shake = 14;
   const finalScore = score();
-  const isRecord = finalScore > state.best;
-  if (isRecord) {
-    state.best = finalScore;
-    localStorage.setItem("modRunnerBest", String(state.best));
+  let isRecord;
+  if (state.gameMode === "nocoin") {
+    isRecord = state.runTime > state.bestTime;
+    if (isRecord) { state.bestTime = state.runTime;
+      localStorage.setItem("modRunnerBestTime", String(state.bestTime)); }
+  } else {
+    isRecord = finalScore > state.best;
+    if (isRecord) { state.best = finalScore;
+      localStorage.setItem("modRunnerBest", String(state.best)); }
   }
   hide("hud"); hide("skate-hud"); show("gameover");
-  $("final-score").textContent = finalScore;
+  document.querySelector("h2.over-title").textContent =
+    state.deathCause === "coin" ? "🪙 MONETA!" : "🖤 PRESO!";
+  $("final-score").textContent = state.gameMode === "nocoin" ? fmtTime(state.runTime) : finalScore;
   $("new-record").classList.toggle("hidden", !isRecord);
-  $("final-stats").innerHTML =
-    "🏃 " + Math.floor(state.distance) + " m &nbsp;·&nbsp; 🪙 " + state.coins + " monete<br>" +
-    "🏆 Record: " + state.best;
+  $("final-stats").innerHTML = state.gameMode === "nocoin"
+    ? rankFor(state.runTime) + " &nbsp;·&nbsp; 🏃 " + Math.floor(state.distance) + " m senza monete<br>" +
+      "🏆 Record: " + fmtTime(state.bestTime) + " (" + rankFor(state.bestTime) + ")"
+    : "🏃 " + Math.floor(state.distance) + " m &nbsp;·&nbsp; 🪙 " + state.coins + " monete<br>" +
+      "🏆 Record: " + state.best;
   submitScore(finalScore);
 }
 
 function updateHud() {
-  $("score-val").textContent = score();
-  $("coins-val").textContent = state.coins;
+  if (state.gameMode === "nocoin") {
+    $("score-val").textContent = fmtTime(state.runTime);
+    $("coins-val").textContent = rankFor(state.runTime);
+    $("hud-coins").firstChild.textContent = "";
+    $("hud-coins").title = rankFor(state.runTime);
+  } else {
+    $("score-val").textContent = score();
+    $("coins-val").textContent = state.coins;
+  }
 }
 
 /* ---------------- Particelle ---------------- */
@@ -450,7 +511,13 @@ function updateParticles(dt){
 function update(dt) {
   state.time += dt;
   updateParticles(dt);
+  if (state.mode === "dying") {           // mani nere: mondo fermo, timer congelato
+    state.deathT += dt;
+    if (state.deathT >= 1.5) gameOver();
+    return;
+  }
   if (state.mode !== "playing") return;
+  state.runTime += dt;
   state.speed = Math.min(MAX_SPEED, state.speed + ACCEL * dt);
   const step = state.speed * dt;
   state.distance += step;
@@ -511,24 +578,35 @@ function update(dt) {
     state.nextSpawnIn = gap;
   }
 
-  // Oggetti
+  // Oggetti + collisioni SOLIDE (swept): si controlla la sovrapposizione
+  // dell'intervallo di profondita' dell'oggetto con quello del giocatore
+  // (z in [-0.45, 0.45]) a OGNI frame, includendo il movimento del frame.
+  // Cosi' un treno lungo e' solido per tutta la sua lunghezza: sbatti sul
+  // muso, sul fianco cambiando corsia, e non lo attraversi mai a velocita'.
   for (const o of state.objects) {
     const prevZ = o.z;
     o.z -= step;
     if (o.kind === "coin") {
-      if (!o.taken && prevZ > 0 && o.z <= 0.6 && Math.abs(o.lane - state.laneX) < 0.55) {
-        o.taken = true; state.coins++;
+      const swept = prevZ >= -0.45 && o.z <= 0.45;
+      if (!o.taken && swept && Math.abs(o.lane - state.laneX) < 0.55 && state.jumpY < 0.85) {
+        o.taken = true;
+        if (state.gameMode === "nocoin") { crash(o, "coin"); return; }
+        state.coins++;
         burstAtPlayer(10,"rgba(255,217,77,",120,3.4,0.5);
       }
-    } else if (!o.passed && prevZ > 0 && o.z <= 0) {
-      o.passed = true;
-      if (Math.abs(o.lane - state.laneX) < 0.5) {
-        const jumping = state.jumpY > 0.55;
-        const slidingNow = state.sliding > 0 && state.jumpY <= 0.01;
-        if (o.type === "block") { if (crash()) return; }
-        if (o.type === "barrier" && !jumping) { if (crash()) return; }
-        if (o.type === "beam" && !slidingNow) { if (crash()) return; }
-      }
+    } else {
+      const len = o.type === "block" ? (o.len || 40) : 0.7;
+      const zNear = o.z - (o.type === "block" ? 0 : 0.35);
+      const zFarSwept = prevZ + len;               // unione prima/dopo il movimento
+      const overlapZ = zNear <= 0.45 && zFarSwept >= -0.45;
+      if (!overlapZ) continue;
+      const laneHalf = o.type === "block" ? 0.68 : 0.58;
+      if (Math.abs(o.lane - state.laneX) >= laneHalf) continue;
+      const jumping = state.jumpY > 0.55;
+      const slidingNow = state.sliding > 0 && state.jumpY <= 0.01;
+      if (o.type === "block") { if (crash(o, "train")) return; }
+      else if (o.type === "barrier" && !jumping) { if (crash(o, "barrier")) return; }
+      else if (o.type === "beam" && !slidingNow) { if (crash(o, "beam")) return; }
     }
   }
   state.objects = state.objects.filter(o => !o.taken &&
@@ -566,33 +644,33 @@ function sidePt(lanePos, z, frac, heightWorld) {
 function drawSky() {
   const hy = horizonY();
   const g = ctx.createLinearGradient(0, 0, 0, hy * 1.2);
-  g.addColorStop(0, "#141c52"); g.addColorStop(0.45, "#4b2f8f");
-  g.addColorStop(0.78, "#c94f7c"); g.addColorStop(1, "#ffb347");
+  g.addColorStop(0, "#2fa8ff"); g.addColorStop(0.45, "#6fd3ff");
+  g.addColorStop(0.8, "#b8ecff"); g.addColorStop(1, "#e8fbff");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 2);
   // stelle nella parte alta
   ctx.fillStyle = "rgba(255,255,255,.8)";
   for (let i = 0; i < 46; i++) {
     const x = hash(i * 3.1) * W, y = hash(i * 7.7) * hy * 0.42;
-    ctx.globalAlpha = 0.25 + hash(i) * 0.6 * (0.6 + 0.4 * Math.sin(state.time * 2 + i));
+    ctx.globalAlpha = 0.05 + hash(i) * 0.1 * (0.6 + 0.4 * Math.sin(state.time * 2 + i));
     ctx.fillRect(x, y, 2, 2);
   }
   ctx.globalAlpha = 1;
   // sole basso con alone
-  const sunX = W * 0.76, sunY = hy * 0.66, sunR = Math.min(W, H) * 0.085;
+  const sunX = W * 0.8, sunY = hy * 0.34, sunR = Math.min(W, H) * 0.085;
   const sg = ctx.createRadialGradient(sunX, sunY, sunR * 0.2, sunX, sunY, sunR * 3);
   sg.addColorStop(0, "rgba(255,224,130,.95)"); sg.addColorStop(0.3, "rgba(255,170,80,.5)");
   sg.addColorStop(1, "rgba(255,140,80,0)");
   ctx.fillStyle = sg;
   ctx.beginPath(); ctx.arc(sunX, sunY, sunR * 3, 0, Math.PI * 2); ctx.fill();
   const sunGrad = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
-  sunGrad.addColorStop(0, "#ffe98a"); sunGrad.addColorStop(1, "#ff8c42");
+  sunGrad.addColorStop(0, "#fffbe0"); sunGrad.addColorStop(1, "#ffe259");
   ctx.fillStyle = sunGrad;
   ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
   // nuvole stratificate che derivano
   for (let layer = 0; layer < 3; layer++) {
     const speed = 3 + layer * 4, yBase = hy * (0.16 + layer * 0.2);
     const drift = (state.time * speed + state.distance * (0.15 + layer * 0.2)) % (W + 420);
-    ctx.fillStyle = ["rgba(70,50,130,.55)", "rgba(150,80,140,.45)", "rgba(255,150,130,.4)"][layer];
+    ctx.fillStyle = ["rgba(255,255,255,.75)", "rgba(255,255,255,.9)", "rgba(255,255,255,.95)"][layer];
     for (let i = 0; i < 5; i++) {
       const cx = ((hash(layer * 20 + i) * (W + 420) - drift + W + 420) % (W + 420)) - 210;
       const cy = yBase + hash(i * 9 + layer) * hy * 0.1;
@@ -602,13 +680,13 @@ function drawSky() {
       ctx.ellipse(cx - cw * 0.45, cy + ch * 0.4, cw * 0.55, ch * 0.75, 0, 0, Math.PI * 2);
       ctx.ellipse(cx + cw * 0.5, cy + ch * 0.35, cw * 0.6, ch * 0.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,190,140,.28)"; // bordo illuminato dal sole
+      ctx.fillStyle = "rgba(190,225,255,.5)"; // ombra morbida nuvola
       ctx.beginPath(); ctx.ellipse(cx, cy + ch * 0.75, cw * 0.92, ch * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ["rgba(70,50,130,.55)", "rgba(150,80,140,.45)", "rgba(255,150,130,.4)"][layer];
+      ctx.fillStyle = ["rgba(255,255,255,.75)", "rgba(255,255,255,.9)", "rgba(255,255,255,.95)"][layer];
     }
   }
-  drawBuildings(0.012, "#332a6e", 0.5, false);
-  drawBuildings(0.032, "#1d1849", 0.88, true);
+  drawBuildings(0.012, "#7fb2e5", 0.5, false);
+  drawBuildings(0.032, "#4a7fc9", 0.88, true);
 }
 function drawBuildings(parallax, color, heightScale, signs) {
   const base = horizonY() + 2;
@@ -653,7 +731,7 @@ function drawBuildings(parallax, color, heightScale, signs) {
 function drawGround() {
   const hy = horizonY();
   const g = ctx.createLinearGradient(0, hy, 0, H);
-  g.addColorStop(0, "#454a7d"); g.addColorStop(0.4, "#2c3060"); g.addColorStop(1, "#161a3d");
+  g.addColorStop(0, "#9db8d9"); g.addColorStop(0.4, "#7d9cc4"); g.addColorStop(1, "#5b7fae");
   ctx.fillStyle = g; ctx.fillRect(0, hy, W, H - hy);
 
   // banchine laterali rialzate
@@ -661,7 +739,7 @@ function drawGround() {
     const a = project(side * 1.92, 0), b = project(side * 3.4, 0);
     const af = project(side * 1.92, SPAWN_Z), bf = project(side * 3.4, SPAWN_Z);
     poly([[af.x, af.y - 14 * unitPx() * af.p], [bf.x, bf.y - 14 * unitPx() * bf.p],
-          [b.x, H], [a.x, H]], side < 0 ? "#3d4276" : "#434a82");
+          [b.x, H], [a.x, H]], side < 0 ? "#c9d6e8" : "#d4e0f0");
     // bordo banchina + striscia tattile gialla con puntini che scorrono
     ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = Math.max(2, 5 * a.p);
     ctx.beginPath(); ctx.moveTo(af.x, af.y - 14 * unitPx() * af.p);
@@ -693,7 +771,7 @@ function drawGround() {
   const nearL = project(-1.92, 0), nearR = project(1.92, 0);
   const farL = project(-1.92, SPAWN_Z), farR = project(1.92, SPAWN_Z);
   const bg = ctx.createLinearGradient(0, hy, 0, H);
-  bg.addColorStop(0, "#565b8c"); bg.addColorStop(1, "#2a2e58");
+  bg.addColorStop(0, "#8d99b5"); bg.addColorStop(1, "#66738f");
   poly([[farL.x, farL.y], [farR.x, farR.y], [nearR.x, H], [nearL.x, H]], bg);
   // sassolini deterministici che scorrono
   for (let i = 0; i < 130; i++) {
@@ -926,7 +1004,7 @@ function drawLongTrain(o) {
   const unit = unitPx(), HGT = 238, len = o.len || 40;
   const zf = o.z, zt = o.z + len;
   const laneL = o.lane - 0.47, laneR = o.lane + 0.47;
-  const liveries = [["#e8452c", "#8f1d0e", "#ffd94d"], ["#0e9e8a", "#07584c", "#ffe259"], ["#3a6fe0", "#1c3f8f", "#ff8c42"]];
+  const liveries = [["#ff4b33", "#c41e0e", "#ffd94d"], ["#12c2a0", "#0a7a66", "#ffe259"], ["#2f7bff", "#1750c4", "#ff8c42"]];
   const [colA, colB, stripe] = liveries[Math.floor(hash(o.seed || 1) * 3)];
   // ombra lunga a terra
   poly([sidePt(laneL - 0.12, Math.max(zf, -4), 0, HGT), sidePt(laneR + 0.12, Math.max(zf, -4), 0, HGT),
@@ -1465,13 +1543,61 @@ function drawPost() {
   const hy = horizonY();
   const fog = ctx.createLinearGradient(0, hy - H * 0.1, 0, hy + H * 0.16);
   fog.addColorStop(0, "rgba(255,170,140,0)");
-  fog.addColorStop(0.55, "rgba(255,170,140,.20)");
+  fog.addColorStop(0.55, "rgba(200,235,255,.16)");
   fog.addColorStop(1, "rgba(255,170,140,0)");
   ctx.fillStyle = fog; ctx.fillRect(0, hy - H * 0.1, W, H * 0.26);
   // vignettatura
   const vg = ctx.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.52, Math.max(W, H) * 0.78);
-  vg.addColorStop(0, "rgba(6,6,30,0)"); vg.addColorStop(1, "rgba(6,6,30,.42)");
+  vg.addColorStop(0, "rgba(6,6,30,0)"); vg.addColorStop(1, "rgba(10,40,90,.22)");
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+}
+
+/* ----- Mani nere che ti afferrano quando muori (disegno originale) ----- */
+function drawHand(cx, cy, scale, angle, grab) {
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(angle); ctx.scale(scale, scale);
+  ctx.fillStyle = "#05060a"; ctx.strokeStyle = "#05060a";
+  ctx.lineCap = "round";
+  // dita lunghe che si chiudono (grab 0..1)
+  const fingers = [[-34,-58,86,-0.32],[-12,-72,104,-0.1],[12,-74,108,0.1],[34,-60,88,0.32]];
+  for (const [fx, fy, len, spread] of fingers) {
+    const bend = grab * 0.85;
+    const mx = fx + Math.sin(spread) * len * 0.55, my = fy - Math.cos(spread) * len * 0.55 + bend * 26;
+    const tx = fx + Math.sin(spread + bend * 0.7) * len, ty = fy - Math.cos(spread) * len + bend * 74;
+    ctx.lineWidth = 21;
+    ctx.beginPath(); ctx.moveTo(fx, fy + 26); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx, ty, 10.5, 0, Math.PI * 2); ctx.fill(); // punta
+  }
+  // pollice
+  ctx.lineWidth = 20;
+  ctx.beginPath(); ctx.moveTo(-44, 6);
+  ctx.quadraticCurveTo(-84, -14 - grab * 8, -78 + grab * 34, -52 + grab * 40); ctx.stroke();
+  // palmo + polso che esce dallo schermo
+  ctx.beginPath(); ctx.ellipse(0, 8, 52, 62, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 118, 40, 92, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawBlackHands() {
+  if (state.mode !== "dying" && state.mode !== "over") return;
+  const t = state.mode === "over" ? 1 : Math.min(1, state.deathT / 1.1);
+  const ease = 1 - Math.pow(1 - t, 3);
+  // buio che cala
+  ctx.fillStyle = "rgba(2,3,10," + (0.62 * ease) + ")";
+  ctx.fillRect(0, 0, W, H);
+  const pt = project(state.laneX, 0), unit = unitPx();
+  const px = pt.x, py = pt.y - 120 * unit;
+  const grab = Math.max(0, Math.min(1, (t - 0.45) / 0.5));
+  const sc = unit * 1.25;
+  // mano sinistra, destra, e una dal basso: convergono sul giocatore
+  drawHand(lerp(-140, px - 58 * unit, ease), lerp(H * 0.72, py + 26 * unit, ease), sc, 1.15, grab);
+  drawHand(lerp(W + 140, px + 58 * unit, ease), lerp(H * 0.66, py + 10 * unit, ease), sc, -1.2, grab);
+  drawHand(lerp(W * 0.5, px, ease), lerp(H + 190, py + 150 * unit, ease), sc * 1.12, 0.12, grab);
+  if (state.mode === "dying" && state.deathCause === "coin") {
+    ctx.fillStyle = "rgba(255,217,77," + ease + ")";
+    ctx.font = "900 " + Math.round(30 * unit) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("🪙 HAI TOCCATO UNA MONETA!", W / 2, H * 0.2);
+  }
 }
 
 function draw() {
@@ -1500,6 +1626,7 @@ function draw() {
   drawPlayer();
   drawParticles();
   ctx.restore();
+  drawBlackHands();
   drawSpeedLines();
   drawPost();
 }
@@ -1528,16 +1655,19 @@ requestAnimationFrame(loop);
 const onlineEnabled = () => SUPABASE_URL.trim() !== "" && SUPABASE_ANON_KEY.trim() !== "";
 const LOCAL_KEY = "modRunnerScores";
 
-function localScores() {
-  try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); }
-  catch (e) { return []; }
+function localScores(mode) {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); } catch (e) { list = []; }
+  const m = mode || state.gameMode;
+  return list.filter(r => (r.mode || "classic") === m).sort((a, b) => b.score - a.score);
 }
 function saveLocalScore(entry) {
-  const list = localScores();
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); } catch (e) { list = []; }
   list.push(entry);
   list.sort((a, b) => b.score - a.score);
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(list.slice(0, 50)));
-  return list.slice(0, 10);
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(list.slice(0, 100)));
+  return localScores(entry.mode).slice(0, 10);
 }
 
 function renderLeaderboard(listEl, modeEl, emptyEl, rows, isOnline) {
@@ -1553,7 +1683,7 @@ function renderLeaderboard(listEl, modeEl, emptyEl, rows, isOnline) {
     const who = document.createElement("span"); who.className = "who";
     who.textContent = r.name;
     const pts = document.createElement("span");
-    pts.textContent = r.score;
+    pts.textContent = (r.mode || state.gameMode) === "nocoin" ? fmtTime((r.time_ms || r.score * 10) / 1000) : r.score;
     li.append(rank, who, pts);
     listEl.appendChild(li);
   });
@@ -1561,7 +1691,7 @@ function renderLeaderboard(listEl, modeEl, emptyEl, rows, isOnline) {
 
 async function fetchOnlineScores() {
   const url = SUPABASE_URL.replace(/\/$/, "") +
-    "/rest/v1/scores?select=name,score,coins,distance,created_at&order=score.desc&limit=10";
+    "/rest/v1/scores?select=name,score,coins,distance,mode,time_ms,created_at&mode=eq." + state.gameMode + "&order=score.desc&limit=10";
   const res = await fetch(url, {
     headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY }
   });
@@ -1583,10 +1713,15 @@ async function loadLeaderboard(listEl, modeEl, emptyEl) {
 // Validazione plausibilità (anti-cheat base lato client)
 function plausibleScore(finalScore) {
   const dist = Math.floor(state.distance);
-  if (finalScore !== dist + state.coins * COIN_POINTS) return false;
-  if (state.coins > dist / 3 + 10) return false;               // troppe monete per la distanza
   const elapsed = (performance.now() - state.startTime) / 1000;
   if (dist > elapsed * (MAX_SPEED + 6) + 60) return false;     // più veloce del massimo possibile
+  if (state.gameMode === "nocoin") {
+    if (state.coins !== 0) return false;                       // zero monete, per definizione
+    if (state.runTime > elapsed + 2) return false;             // timer non oltre il tempo reale
+    return finalScore === Math.round(state.runTime * 100);
+  }
+  if (finalScore !== dist + state.coins * COIN_POINTS) return false;
+  if (state.coins > dist / 3 + 10) return false;
   return true;
 }
 
@@ -1597,8 +1732,10 @@ async function submitScore(finalScore) {
   const entry = {
     name: (state.name || "Koyaa").slice(0, 16),
     score: finalScore,
-    coins: state.coins,
-    distance: Math.floor(state.distance)
+    coins: state.gameMode === "nocoin" ? 0 : state.coins,
+    distance: Math.floor(state.distance),
+    mode: state.gameMode,
+    time_ms: state.gameMode === "nocoin" ? finalScore * 10 : Math.round(state.runTime * 1000)
   };
   if (!plausibleScore(finalScore)) {
     status.textContent = "⚠️ Punteggio non valido, non salvato.";
@@ -1630,13 +1767,22 @@ async function submitScore(finalScore) {
   // Mostra la classifica anche nella schermata game over
   const holder = $("leaderboard-over");
   holder.innerHTML =
-    '<div class="leaderboard-box" style="margin-top:16px"><h2>🏆 CLASSIFICA</h2>' +
+    '<div class="leaderboard-box" style="margin-top:16px"><h2>🏆 CLASSIFICA ' + (state.gameMode === "nocoin" ? "NO COIN" : "CLASSICA") + '</h2>' +
     '<div id="lb-mode-over"></div><ol id="lb-list-over"></ol>' +
     '<div id="lb-empty-over" class="hidden">Ancora nessun punteggio.</div></div>';
   loadLeaderboard($("lb-list-over"), $("lb-mode-over"), $("lb-empty-over"));
 }
 
 /* ---------------- Pulsanti ---------------- */
+function setGameMode(m) {
+  state.gameMode = m;
+  $("btn-mode-nocoin").classList.toggle("selected", m === "nocoin");
+  $("btn-mode-classic").classList.toggle("selected", m === "classic");
+  $("lb-title").textContent = m === "nocoin" ? "🏆 CLASSIFICA NO COIN" : "🏆 CLASSIFICA CLASSICA";
+  loadLeaderboard($("lb-list"), $("lb-mode"), $("lb-empty"));
+}
+$("btn-mode-nocoin").addEventListener("click", () => setGameMode("nocoin"));
+$("btn-mode-classic").addEventListener("click", () => setGameMode("classic"));
 $("btn-play").addEventListener("click", startGame);
 $("btn-retry").addEventListener("click", startGame);
 $("btn-pause").addEventListener("click", togglePause);

@@ -1,7 +1,10 @@
 # 🏃 ModRunner
 
-Endless runner web a 3 corsie in stile pseudo-3D: corri sui binari della metro,
-schiva treni e barriere, scivola sotto le travi e raccogli monete.
+Endless runner web a 3 corsie in stile pseudo-3D, grafica pulita e luminosa.
+Modalità principale **🚫🪙 No Coin Ranked**: sopravvivi il più a lungo possibile
+senza toccare nemmeno una moneta (la prima moneta chiude la run e il timer si
+ferma); rank da 🥉 Bronzo a 🔥 Leggenda in base al tempo. Resta anche la modalità
+**Classica** a punti raccogliendo monete. Se muori, le **mani nere** ti afferrano. 🖤
 Un solo file `index.html`, nessuna libreria esterna: funziona da telefono e da PC.
 
 ## Come si gioca
@@ -9,12 +12,15 @@ Un solo file `index.html`, nessuna libreria esterna: funziona da telefono e da P
 | Azione | Telefono | PC |
 |---|---|---|
 | Cambia corsia | Swipe ← → | Frecce ← → oppure A/D |
-| Salta (barriere arancioni) | Swipe ↑ o tap | Freccia ↑, W o Spazio |
+| Salta (barriere arancioni) | Swipe ↑ o tap | Freccia ↑ o W |
+| Skate (12s, si rompe al posto tuo) | Doppio tap | Spazio |
 | Scivola (travi blu) | Swipe ↓ | Freccia ↓ o S |
 | Pausa | Pulsante ⏸ | P o Esc |
 
-- 🚆 I **treni rossi** occupano tutta la corsia: devi cambiare corsia.
-- 🪙 Ogni moneta vale **5 punti**; il punteggio è **metri percorsi + monete × 5**.
+- 🚆 I **treni lunghi** sono solidi per tutta la lunghezza: muso e fianco uccidono, devi cambiare corsia.
+- 🚫🪙 **No Coin**: le monete sono pericoli da schivare (puoi anche saltarle). Lo skate ti salva dagli urti, **non** dalle monete.
+- 🪙 **Classica**: ogni moneta vale **5 punti**; punteggio = **metri + monete × 5**.
+- 🏆 Classifiche separate per modalità (locale, o globale con Supabase: vedi sotto).
 - La velocità aumenta man mano che vai avanti. Quanto resisti?
 
 Per provarlo subito: apri `index.html` nel browser (doppio clic). Senza configurazione
@@ -86,7 +92,7 @@ accesso libero al database: valgono le policy RLS create da `supabase.sql`
   impedirlo del tutto senza un server che simuli la partita.
 - Le difese presenti bloccano i trucchi banali: il client verifica che il
   punteggio sia coerente con distanza, monete e tempo di gioco, e il database
-  rifiuta righe impossibili (formula punti, monete massime per metro, limiti).
+  rifiuta righe impossibili (formula punti/tempo per modalità, monete massime per metro, limiti).
 - Per una classifica tra amici va benissimo così. Se qualcuno bara in modo
   evidente, puoi cancellare la riga da **Table Editor → scores** nella dashboard
   Supabase.
