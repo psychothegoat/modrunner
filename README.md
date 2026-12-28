@@ -3,12 +3,14 @@
 Runner ranked 1v1 nel browser, riscritto da zero: motore a timestep fisso
 (120 Hz, indipendente dagli fps), collisioni swept (niente tunneling, i treni
 sono solidi su muso e fianco per tutta la lunghezza) e spawn che garantisce
-sempre un percorso sopravvivibile. Menu/splash winter-night (aurora, neve, treno rosso) con
-pannello frosted-glass e pulsanti pill rossi; gameplay blocky pastello:
-sfondo vuoto azzurro/lavanda, avatar squadrato con capelli neri e zaino
-rosa/nero, treni saturi semplificati, rampe arancioni a chevron per salire
-sui tetti e correrci sopra, archi di monete sopra rampe e tetti.
-Un solo file `index.html`, nessuna libreria esterna: telefono e PC.
+sempre un percorso sopravvivibile. **Vero 3D WebGL (Three.js da CDN)** in
+stile blocky: cielo pastello azzurro/lavanda con nebbia, avatar squadrato
+con capelli neri voluminosi, zaino rosa/nero e braccia spalancate, treni
+lunghi saturi (rosso/bianco/arancio/viola/ciano) con striscia finestre,
+rampe arancioni a chevron per salire sui tetti e correrci sopra, monete
+dorate in file e archi, ombre e camera dinamica dietro il personaggio.
+Menu/splash winter-night con pannello frosted-glass e pulsanti pill rossi.
+Un solo file `index.html`: telefono e PC (serve connessione per Three.js).
 
 **▶ Gioca:** https://psychothegoat.github.io/modrunner/
 
