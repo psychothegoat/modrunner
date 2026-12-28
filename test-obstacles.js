@@ -166,6 +166,6 @@ ok('WebGL barriera/trave con profondita e top slab',
 ok('2D barriera/trave con faccia superiore e fianco',
    html.includes('faccia superiore chiara = ci corri sopra') &&
    html.includes('tetto calpestabile'));
-ok('stamp v2026-12-28k', html.includes('v2026-12-28k'));
+ok('stamp v2026-12-28l', html.includes('v2026-12-28l'));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

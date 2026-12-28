@@ -1,6 +1,6 @@
 # 🏃 ModRunner
 
-Runner ranked 1v1 nel browser, riscritto da zero: motore a timestep fisso
+Runner No Coin nel browser, classifica per durata, riscritto da zero: motore a timestep fisso
 (120 Hz, indipendente dagli fps), collisioni swept (niente tunneling, i treni
 sono solidi su muso e fianco per tutta la lunghezza) e spawn che garantisce
 sempre un percorso sopravvivibile. **Vero 3D WebGL (Three.js da CDN)** in
@@ -21,9 +21,9 @@ Un solo file `index.html`: telefono e PC (serve connessione per Three.js).
   Rank live: 🥉 Bronzo → 🥈 Argento (20s) → 🥇 Oro (40s) → 💠 Platino (60s) →
   💎 Diamante (90s) → 👑 Master (120s) → 🔥 Leggenda (180s).
 - **⭐ Classica**: raccogli monete (+5), punteggio = metri + monete × 5.
-- **⚔️ VS 1v1**: ogni run sfidi un avversario con un tempo/punteggio target
-  basato sul tuo record. Se lo batti guadagni punti rank (+25 No Coin / +20
-  Classica), se perdi li perdi (−15 / −10). Barra VS in alto durante la run.
+- **🏆 Classifica per durata**: in entrambe le modalità la classifica è
+  ordinata solo per tempo di sopravvivenza della run. Niente 1v1, niente
+  avversario, niente punti rank: conta quanto duri.
 - **🖤 Mani nere**: quando muori, mani nere silhouette ti afferrano e lo
   schermo si oscura, poi schermata risultati.
 
@@ -46,8 +46,9 @@ Un solo file `index.html`: telefono e PC (serve connessione per Three.js).
   A volte una barriera compare apposta a fianco del muso di un treno.
 - 🛹 Lo skate dura 12s, cooldown 8s, si rompe salvandoti da **uno** schianto.
   In No Coin **non** ti salva dalle monete.
-- 🏆 Classifiche separate per modalità: locale nel browser, oppure globale
-  con Supabase (sotto). Nome, record e punti rank salvati in `localStorage`.
+- 🏆 Classifiche per durata separate per modalità: locale nel browser,
+  oppure globale con Supabase (sotto, ordinata per `time_ms`). Nome e
+  record di durata salvati in `localStorage`.
 
 ## Classifica globale vera con Supabase (gratis)
 
@@ -87,16 +88,16 @@ in circa un minuto.
 
 ## Rendering
 
-Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28e).
+Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28l).
 
-## Meccaniche (v2026-12-28j)
+## Meccaniche (v2026-12-28l)
 - **Power-up** sulla pista: 🚀 jetpack (voli 8s, monete in aria), 🧲 magnete (10s),
   👟 scarpe+ (salto alto 10s), ✖️2 punti doppi (15s), 🛹 carica skate, 🔑 chiave,
   🎁 mystery box (monete/chiave/skate/x2 o scarpe+).
   **Regole No Coin:** magnete, jetpack e x2 NON compaiono; compaiono scarpe+,
   skate, chiavi e mystery box.
 - **Chiavi:** quando muori puoi rianimarti con una chiave (countdown 5s);
-  il timer No Coin continua e i punti rank sono ridotti.
+  il timer continua, nessuna penalità.
 - **Missioni:** 3 attive, completarle alza il moltiplicatore base (max x5).
 - **Sfiorato:** passare vicino al fianco di un treno dà bonus.
 - **Negozio:** personaggi (5) e skate (4) cosmetici sbloccabili con le monete

@@ -6,7 +6,7 @@
 <title>ModRunner — Ranked No Coin</title>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2720%27 fill=%27%23ff3b4e%27/%3E%3Ctext x=%2750%27 y=%2768%27 font-size=%2760%27 font-weight=%27900%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27%3EM%3C/text%3E%3C/svg%3E">
-<meta name="description" content="ModRunner: runner ranked 1v1 nel browser. Modalità No Coin: la prima moneta chiude la run.">
+<meta name="description" content="ModRunner: runner No Coin nel browser con classifica per durata. La prima moneta chiude la run.">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { width:100%; height:100%; overflow:hidden; background:#a8c8f0;
@@ -77,15 +77,6 @@
     transform:translateX(-50%); font-size:17px; font-weight:900; padding:5px 16px;
     border-radius:999px; background:rgba(10,16,48,.5); border:1px solid rgba(255,255,255,.35);
     backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); white-space:nowrap; }
-  #vsBar { position:absolute; top:calc(max(14px, env(safe-area-inset-top)) + 104px); opacity:.92; left:50%;
-    transform:translateX(-50%); width:min(300px,68vw); }
-  #vsLabel { display:flex; justify-content:space-between; font-size:12.5px; font-weight:800;
-    text-shadow:0 1px 6px rgba(0,0,20,.8); margin-bottom:4px; }
-  #vsTrack { height:10px; border-radius:999px; background:rgba(255,255,255,.25);
-    border:1px solid rgba(255,255,255,.4); overflow:hidden; }
-  #vsFill { height:100%; width:0%; border-radius:999px;
-    background:linear-gradient(90deg,#ff8a3d,#ff3b4e); transition:width .15s linear; }
-  #vsFill.won { background:linear-gradient(90deg,#2ee66b,#12b76a); }
   #scoreHud { position:absolute; top:max(16px, env(safe-area-inset-top)); left:16px;
     font-size:15px; font-weight:800; line-height:1.5; text-shadow:0 2px 8px rgba(0,0,20,.8); }
   #skateHud { position:absolute; left:12px; bottom:max(14px, env(safe-area-inset-bottom));
@@ -104,9 +95,6 @@
   #finalTime { font-size:58px; font-weight:900; color:#ffd166; line-height:1.05;
     text-shadow:0 3px 16px rgba(0,0,20,.65); font-variant-numeric:tabular-nums; }
   #finalRank { font-size:21px; font-weight:900; margin-top:2px; }
-  #vsResult { margin-top:14px; padding:12px 14px; border-radius:18px; font-weight:800; font-size:15.5px;
-    background:rgba(10,16,48,.45); border:1px solid rgba(255,255,255,.3); line-height:1.5; }
-  #vsResult.win { border-color:#2ee66b; } #vsResult.lose { border-color:#ff3b4e; }
   #newBest { margin-top:10px; font-size:17px; font-weight:900; color:#7dffb0; }
   @media (max-width:480px){ h1.logo{font-size:38px;} #timer{font-size:44px;} #finalTime{font-size:48px;} }
 
@@ -165,10 +153,6 @@
 <div id="hud" class="hidden">
   <div id="timer">0:00.0</div>
   <div id="rankLive">🥉 Bronzo</div>
-  <div id="vsBar">
-    <div id="vsLabel"><span id="vsYou">Tu</span><span id="vsOpp">VS —</span></div>
-    <div id="vsTrack"><div id="vsFill"></div></div>
-  </div>
   <div id="scoreHud"></div>
   <div id="powerHud"></div>
   <div id="skateHud" class="ready">Skate pronto</div>
@@ -179,7 +163,7 @@
 <div id="menu" class="overlay hidden">
   <div class="panel">
     <h1 class="logo">MOD<span class="accent">RUNNER</span></h1>
-    <div class="tagline">Ranked 1v1 runner nel browser</div>
+    <div class="tagline">Runner No Coin · classifica per durata</div>
     <div class="label">Modalità</div>
     <div class="segmented" id="modeSeg">
       <button id="modeNocoin" class="active">No Coin Ranked</button>
@@ -191,7 +175,7 @@
     <div class="stats-row">
       <div class="stat"><div class="v" id="statBest">—</div><div class="k">Record</div></div>
       <div class="stat"><div class="v" id="statRank">🥉</div><div class="k">Rank</div></div>
-      <div class="stat"><div class="v" id="statPoints">0</div><div class="k">Punti Rank</div></div>
+      <div class="stat"><div class="v" id="statCoins">0</div><div class="k">Monete</div></div>
     </div>
     <div class="chip-row">
       <button class="chip" id="dailyBtn">📅 Sfida giornaliera</button>
@@ -203,10 +187,10 @@
     <div class="chip-row" id="charShop"></div>
     <div class="label">Skate</div>
     <div class="chip-row" id="boardShop"></div>
-    <div class="label" id="boardTitle">Classifica No Coin</div>
+    <div class="label" id="boardTitle">Classifica durata · No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28k · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28l · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -216,7 +200,6 @@
     <div id="finalTime">0:00.0</div>
     <div id="finalRank">🥉 Bronzo</div>
     <div id="newBest" class="hidden">Nuovo record personale!</div>
-    <div id="vsResult"></div>
     <div class="label" id="resBoardTitle">Classifica</div>
     <div class="board" id="resBoard"></div>
     <button class="btn btn-play" id="againBtn">RIGIOCA</button>
@@ -331,15 +314,12 @@ function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const OPPONENTS = ["Vortex", "NinjaFox", "Blitz", "Kira", "Tornado", "PixelWolf",
-  "Sombra", "Raptor", "Luna", "Falco", "Zero", "Cometa", "Banshee", "Orso"];
-
 /* ================= MECCANICHE (cataloghi puri) =================
    Regole No Coin: magnete e jetpack NON spawnano (sarebbero trappole
    sleali); spawnano scarpe, carica skate, chiavi e mystery box.
    In Classica spawnano tutti. Le chiavi rianimano in entrambe le
-   modalita': il timer No Coin continua a correre e i punti rank
-   finali vengono ridotti (gestito in UI). */
+   modalita': il timer continua a correre, senza penalita'.
+   La classifica e' solo per durata della run. */
 const POWERUP_DEFS = {
   jetpack:    { icon: "🚀", label: "Jetpack",    dur: 8,  modes: ["classic"] },
   magnet:     { icon: "🧲", label: "Magnete",    dur: 10, modes: ["classic"] },
@@ -459,6 +439,11 @@ class GestureGate {
   }
 }
 
+/* Classifica solo per durata: ordina per secondi sopravvissuti, desc. */
+function sortLeaderboard(entries) {
+  return [...entries].sort((a, b) => (b.value || 0) - (a.value || 0));
+}
+
 class Game {
   constructor(opts = {}) {
     this.mode = opts.mode === "classic" ? "classic" : "nocoin";
@@ -508,14 +493,6 @@ class Game {
     this.chunkCount = 0;
     this.acc = 0;
     this.events = [];              // eventi per UI/audio: {type,...}
-    // VS 1v1 a tempo target
-    const best = opts.best || 0;
-    const base = this.mode === "nocoin"
-      ? Math.min(150, Math.max(18, best > 0 ? best * 0.92 : 25))
-      : Math.min(4000, Math.max(300, best > 0 ? best * 0.92 : 500));
-    this.vsTarget = Math.round(base * (0.88 + this.rng() * 0.3));
-    this.vsName = OPPONENTS[(this.rng() * OPPONENTS.length) | 0];
-    this.vsWon = false;
     this._spawnAhead();
   }
 
@@ -848,11 +825,6 @@ class Game {
     const mult = this.multiplierBase * (this.effects.multiplier > 0 ? 2 : 1);
     this.score = Math.floor((Math.floor(this.dist) + this.coins * 5 +
       this.stats.nearMiss * 10) * mult);
-    const prog = this.mode === "nocoin" ? this.time : this.score;
-    if (!this.vsWon && prog >= this.vsTarget) {
-      this.vsWon = true;
-      this.events.push({ type: "vsWon" });
-    }
   }
 
   /* Altezza della superficie solida di un ostacolo a z:
@@ -1014,11 +986,8 @@ class Game {
   }
   finishDeath() { if (this.state === "dying") this.state = "over"; }
 
-  get vsProgress() {
-    const prog = this.mode === "nocoin" ? this.time : this.score;
-    return Math.min(1, prog / this.vsTarget);
-  }
-  get resultValue() { return this.mode === "nocoin" ? this.finalTime : this.score; }
+  /* Valore in classifica: solo la durata della run, in entrambe le modalita'. */
+  get resultValue() { return this.finalTime; }
 }
 
 /* Inquadratura camera SEMPLICE e fissa, in funzione solo dell'aspect.
@@ -1104,7 +1073,7 @@ function chooseRendererMode(canvas, makeCanvas) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, COYOTE_TIME, JUMP_BUFFER, RANKS, TRAIN_H, RAMP_LEN, BARRIER_H, BARRIER_LEN, BEAM_TOP, BEAM_LEN,
+  module.exports = { Game, GestureGate, rankFor, fmtTime, sortLeaderboard, STEP, COYOTE_TIME, JUMP_BUFFER, RANKS, TRAIN_H, RAMP_LEN, BARRIER_H, BARRIER_LEN, BEAM_TOP, BEAM_LEN,
     POWERUP_DEFS, CHARACTERS, BOARDS, defaultProfile, shopAction,
     MISSION_POOL, defaultMissions, activeMissions, applyRunToMissions,
     dailySeed, todayStr,
@@ -1127,12 +1096,16 @@ const store = {
 };
 let playerName = store.get("name", "Koyaa");
 let mode = store.get("mode", "nocoin");
-let rankPoints = store.get("points", 0);
-let bests = store.get("bests", { nocoin: 0, classic: 0 });
-let boards = store.get("boards", { nocoin: [], classic: [] });
+/* Classifica/record solo per durata. Migrazione: i vecchi valori No Coin
+   erano gia' durate e si tengono; quelli Classica erano punti, si azzerano. */
+const _oldBests = store.get("bests", { nocoin: 0, classic: 0 });
+const _oldBoards = store.get("boards", { nocoin: [], classic: [] });
+let bests = store.get("bestDurations", { nocoin: _oldBests.nocoin || 0, classic: 0 });
+let boards = store.get("boardsDuration",
+  { nocoin: sortLeaderboard(_oldBoards.nocoin || []), classic: [] });
 let profile = Object.assign(defaultProfile(), store.get("profile", {}));
 let missions = Object.assign(defaultMissions(), store.get("missions", {}));
-let dailyBest = store.get("dailyBest", {});
+let dailyBest = store.get("dailyBestDuration", {}); // chiave "data:modalita" -> durata
 let dailyRun = false;              // prossima run = sfida giornaliera
 let soundOn = store.get("sound", true);
 /* suoni WebAudio: bleep sintetizzati, nessun file esterno */
@@ -1202,7 +1175,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28k · " + (renderMode === "2d"
+  return "v2026-12-28l · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -1225,7 +1198,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28k · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28l · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;
@@ -1850,12 +1823,12 @@ function resetGameplayCamera() {
 function syncCamera(dt, laneVel) {
   // safeguard dimensioni: se il viewport visibile e cambiato senza
   // evento resize (rotazione, barra browser, emulazione), riallinea.
-  const vs = visibleSize();
-  if (resizeNeeded(viewSize, vs.w, vs.h, window.devicePixelRatio || 1)) {
+  const visSize = visibleSize();
+  if (resizeNeeded(viewSize, visSize.w, visSize.h, window.devicePixelRatio || 1)) {
     // Cambio grosso (rotazione): subito. Piccolo (barra URL): debounce,
     // mai setSize() a raffica frame dopo frame.
-    if (!viewSize || Math.abs(viewSize.cssW - vs.w) > 40 ||
-        Math.abs(viewSize.cssH - vs.h) > 40) resize();
+    if (!viewSize || Math.abs(viewSize.cssW - visSize.w) > 40 ||
+        Math.abs(viewSize.cssH - visSize.h) > 40) resize();
     else resizeDebounced();
   }
   const gx = game ? game.x * LANE_W : 0;
@@ -1936,13 +1909,14 @@ function escapeHTML(s) {
   return String(s).replace(/[&<>\"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '\"': "&quot;", "'": "&#39;" }[c]));
 }
-function boardHTML(list, m) {
+function boardHTML(list) {
+  list = sortLeaderboard(list);
   if (!list.length) return '<div class="empty">Nessuna run ancora. Tocca a te!</div>';
   const medals = ["🥇", "🥈", "🥉"];
   return list.slice(0, 8).map((e, i) =>
     '<div class="row"><span class="pos">' + (medals[i] || (i + 1)) + '</span>' +
     '<span class="nm">' + escapeHTML(e.name) + '</span>' +
-    '<span class="sc">' + (m === "nocoin" ? fmtTime(e.value) : e.value + " pt") + '</span></div>'
+    '<span class="sc">' + fmtTime(e.value) + '</span></div>'
   ).join("");
 }
 function applySkin() {
@@ -1972,23 +1946,22 @@ function refreshMenu() {
   $("modeNocoin").classList.toggle("active", mode === "nocoin");
   $("modeClassic").classList.toggle("active", mode === "classic");
   $("playerName").value = playerName;
-  $("statBest").textContent = bests[mode] > 0
-    ? (mode === "nocoin" ? fmtTime(bests[mode]) : bests[mode] + " pt") : "—";
-  const r = rankFor(mode === "nocoin" ? bests.nocoin : bests.classic / 55);
+  $("statBest").textContent = bests[mode] > 0 ? fmtTime(bests[mode]) : "—";
+  const r = rankFor(bests[mode]);
   $("statRank").textContent = r.icon + " " + r.name;
   $("statRank").style.fontSize = "15px";
-  $("statPoints").textContent = rankPoints;
-  $("boardTitle").textContent = mode === "nocoin"
-    ? "Classifica No Coin" : "Classifica Classica";
-  $("board").innerHTML = boardHTML(boards[mode], mode);
+  $("statCoins").textContent = profile.bank;
+  $("boardTitle").textContent = "Classifica durata · " +
+    (mode === "nocoin" ? "No Coin" : "Classica");
+  $("board").innerHTML = boardHTML(boards[mode]);
   $("bankLabel").textContent = profile.bank;
   $("keysLabel").textContent = profile.keys;
   $("multLabel").textContent = "x" + missions.mult;
   $("soundBtn").textContent = soundOn ? "🔊 Suoni" : "🔇 Suoni";
   const today = todayStr();
+  const dailyKey = today + ":" + mode;
   $("dailyBtn").textContent = "📅 Sfida giornaliera" +
-    (dailyBest[today] != null ? " · record " +
-      (mode === "nocoin" ? fmtTime(dailyBest[today]) : dailyBest[today] + " pt") : "");
+    (dailyBest[dailyKey] != null ? " · record " + fmtTime(dailyBest[dailyKey]) : "");
   $("dailyBtn").classList.toggle("sel", dailyRun);
   const act = activeMissions(missions);
   $("missions").innerHTML = act.map((m, i) =>
@@ -2005,13 +1978,13 @@ function refreshMenu() {
   applySkin();
   $("howto").innerHTML = (mode === "nocoin"
     ? "🚫🪙 <b>No Coin:</b> le monete sono trappole, la prima che tocchi chiude la run. " +
-      "Batti il tempo dell'avversario 1v1 per guadagnare punti rank.<br>" +
+      "In classifica conta solo la <b>durata</b> della run.<br>" +
       "🎁 <b>Power-up No Coin:</b> 👟 scarpe+ (salto alto), 🛹 carica skate, 🔑 chiave, 🎁 mystery box. " +
       "Magnete e jetpack qui NON compaiono.<br>"
-    : "⭐ <b>Classica:</b> raccogli monete (+5) e vai lontano. Batti il punteggio dell'avversario 1v1.<br>" +
+    : "⭐ <b>Classica:</b> raccogli monete (+5) e vai lontano. In classifica conta solo la <b>durata</b> della run.<br>" +
       "🎁 <b>Power-up:</b> 🚀 jetpack (voli 8s), 🧲 magnete (10s), 👟 scarpe+ (salto alto), " +
       "✖️2 punti doppi, 🛹 skate, 🔑 chiave, 🎁 mystery box.<br>") +
-      "🔑 <b>Chiavi:</b> quando muori puoi rianimarti (il timer continua, punti rank ridotti).<br>" +
+      "🔑 <b>Chiavi:</b> quando muori puoi rianimarti (il timer continua, nessuna penalità).<br>" +
       "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni. Sfiorare un treno = bonus!<br>" +
       "🧱 <b>Barriere e travi spesse:</b> saltaci sopra e corrici: da lì salti sul tetto del treno a fianco.<br>" +
       "🎯 <b>Missioni:</b> completale per alzare il moltiplicatore. 🪙 Le monete Classica vanno in banca per personaggi/skate.<br>" +
@@ -2032,7 +2005,7 @@ $("playerName").addEventListener("change", e => {
 function startRun() {
   playerName = $("playerName").value.trim().slice(0, 16) || playerName || "Koyaa";
   store.set("name", playerName);
-  game = new Game({ mode, best: bests[mode], keys: profile.keys,
+  game = new Game({ mode, keys: profile.keys,
     multiplierBase: missions.mult,
     seed: dailyRun ? dailySeed(todayStr() + ":" + mode) : undefined });
   game._daily = dailyRun; dailyRun = false;
@@ -2042,10 +2015,6 @@ function startRun() {
   hideHands(); resize(); resetGameplayCamera();
   screen = "playing";
   show("playing");
-   $("vsYou").textContent = playerName;
-   $("vsOpp").textContent = "VS " + game.vsName + " · " +
-    (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt");
-  $("vsFill").classList.remove("won");
   toast(mode === "nocoin" ? "Evita le monete!" : "Raccogli le monete!", 2);
 }
 function toMenu() {
@@ -2078,7 +2047,7 @@ let resultSaved = false, reviveT = 0;
 function offerRevive() {
   screen = "revive"; reviveT = 5; hideHands();
   $("reviveInfo").textContent = "Usa 1 chiave per rianimarti (ne hai " + game.keys +
-    "). Il timer continua, punti rank ridotti.";
+    "). Il timer continua, nessuna penalità.";
   show("reviveMenu"); $("hud").classList.remove("hidden");
 }
 $("reviveBtn").onclick = () => {
@@ -2096,17 +2065,15 @@ function onDeath() {
 function showResults() {
   game.finishDeath();
   screen = "results"; hideHands();
-  const value = game.resultValue;
+  const value = game.resultValue;   // durata della run
   const isBest = value > bests[mode];
-  if (isBest) { bests[mode] = mode === "nocoin" ? +value.toFixed(2) : value; store.set("bests", bests); }
+  if (isBest) { bests[mode] = +value.toFixed(2); store.set("bestDurations", bests); }
   if (!resultSaved) {
     resultSaved = true;
-    boards[mode].push({ name: playerName, value: mode === "nocoin" ? +value.toFixed(2) : value });
-    boards[mode].sort((a, b) => b.value - a.value);
-    boards[mode] = boards[mode].slice(0, 20);
-    store.set("boards", boards);
-    let delta = game.vsWon ? (mode === "nocoin" ? 25 : 20) : (mode === "nocoin" ? -15 : -10);
-    if (game.revivesUsed > 0) delta = Math.round(delta / 2);  // chiave usata: punti ridotti
+    boards[mode].push({ name: playerName, value: +value.toFixed(2),
+      score: game.score, coins: game.coins });
+    boards[mode] = sortLeaderboard(boards[mode]).slice(0, 20);
+    store.set("boardsDuration", boards);
     profile.bank += (mode === "classic" ? game.coins : 0) + game.boxCoins;
     profile.keys = game.keys;
     store.set("profile", profile);
@@ -2114,39 +2081,28 @@ function showResults() {
     store.set("missions", missions);
     if (doneNow > 0) game._missionsDone = doneNow;
     if (game._daily) {
-      const today = todayStr();
-      if (dailyBest[today] == null || value > dailyBest[today]) {
-        dailyBest[today] = mode === "nocoin" ? +value.toFixed(2) : value;
-        store.set("dailyBest", dailyBest);
+      const dailyKey = todayStr() + ":" + mode;
+      if (dailyBest[dailyKey] == null || value > dailyBest[dailyKey]) {
+        dailyBest[dailyKey] = +value.toFixed(2);
+        store.set("dailyBestDuration", dailyBest);
       }
     }
-    rankPoints = Math.max(0, rankPoints + delta);
-    store.set("points", rankPoints);
-    game._delta = delta;
     submitGlobalScore(value);
   }
   $("deathTitle").textContent = game.deathCause === "coin" ? "MONETA!" : "PRESO!";
-  $("finalTime").textContent = mode === "nocoin" ? fmtTime(game.finalTime) : game.score + " pt";
-  const r = rankFor(mode === "nocoin" ? game.finalTime : game.score / 55);
+  $("finalTime").textContent = fmtTime(game.finalTime);
+  const r = rankFor(game.finalTime);
   $("finalRank").textContent = r.icon + " " + r.name +
-    (mode === "classic" ? " · " + game.coins + " monete" + " · " + Math.floor(game.dist) + " m" : "");
+    (mode === "classic" ? " · " + game.score + " pt · " + game.coins +
+      " monete · " + Math.floor(game.dist) + " m" : "");
   $("newBest").classList.toggle("hidden", !isBest);
   if (game._missionsDone)
     $("newBest").textContent = "🎯 " + game._missionsDone + " missione/i completata/e! Moltiplicatore x" + missions.mult;
   else $("newBest").textContent = "Nuovo record personale!";
   if (game._missionsDone) $("newBest").classList.remove("hidden");
-  const vr = $("vsResult");
-  vr.className = game.vsWon ? "win" : "lose";
-  vr.innerHTML = game.vsWon
-    ? "Hai battuto <b>" + escapeHTML(game.vsName) + "</b> (" +
-      (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt") + ")<br>" +
-      "+" + game._delta + " punti rank · totale " + rankPoints
-    : "<b>" + escapeHTML(game.vsName) + "</b> vince con " +
-      (mode === "nocoin" ? fmtTime(game.vsTarget) : game.vsTarget + " pt") + "<br>" +
-      game._delta + " punti rank · totale " + rankPoints;
-  $("resBoardTitle").textContent = mode === "nocoin"
-    ? "Classifica No Coin" : "Classifica Classica";
-  $("resBoard").innerHTML = boardHTML(boards[mode], mode);
+  $("resBoardTitle").textContent = "Classifica durata · " +
+    (mode === "nocoin" ? "No Coin" : "Classica");
+  $("resBoard").innerHTML = boardHTML(boards[mode]);
   show("results");
   fetchGlobalBoard(true);
 }
@@ -2155,16 +2111,15 @@ async function fetchGlobalBoard(inResults) {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
   try {
     const res = await fetch(SUPABASE_URL + "/rest/v1/scores?mode=eq." + mode +
-      "&select=name,score,time_ms&order=score.desc&limit=8",
+      "&select=name,score,time_ms&order=time_ms.desc&limit=8",
       { headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY } });
     if (!res.ok) return;
     const rows = await res.json();
-    const list = rows.map(r => ({ name: r.name,
-      value: mode === "nocoin" ? r.time_ms / 1000 : r.score }));
-    const html = boardHTML(list, mode);
+    const list = rows.map(r => ({ name: r.name, value: r.time_ms / 1000 }));
+    const html = boardHTML(list);
     if (inResults) $("resBoard").innerHTML = html; else $("board").innerHTML = html;
     $(inResults ? "resBoardTitle" : "boardTitle").textContent =
-      "Classifica globale " + (mode === "nocoin" ? "No Coin" : "Classica");
+      "Classifica globale durata · " + (mode === "nocoin" ? "No Coin" : "Classica");
   } catch (e) { /* offline: resta la locale */ }
 }
 async function submitGlobalScore(value) {
@@ -2176,7 +2131,7 @@ async function submitGlobalScore(value) {
         "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
         name: playerName.slice(0, 16),
-        score: mode === "nocoin" ? Math.round(value * 100) : value,
+        score: mode === "nocoin" ? Math.round(value * 100) : game.score,
         coins: mode === "nocoin" ? 0 : game.coins,
         distance: Math.floor(game.dist),
         mode, time_ms: Math.round(game.finalTime * 1000),
@@ -2188,10 +2143,8 @@ async function submitGlobalScore(value) {
 function updateHUD() {
   if (!game) return;
   $("timer").textContent = fmtTime(game.state === "playing" ? game.time : game.finalTime);
-  const r = rankFor(mode === "nocoin" ? game.time : game.score / 55);
+  const r = rankFor(game.time);
   $("rankLive").textContent = r.icon + " " + r.name;
-  $("vsFill").style.width = (game.vsProgress * 100).toFixed(1) + "%";
-  $("vsFill").classList.toggle("won", game.vsWon);
   $("scoreHud").innerHTML = mode === "classic"
     ? "Punti " + game.score + "<br>Monete " + game.coins + " · " + Math.floor(game.dist) + " m"
     : Math.floor(game.dist) + " m";
@@ -2229,7 +2182,6 @@ function drainEvents() {
     }
     else if (ev.type === "skateOn") toast("Skate!");
     else if (ev.type === "skateReady") toast("Skate pronto");
-    else if (ev.type === "vsWon") toast("Hai superato " + game.vsName + "!");
     else if (ev.type === "die") onDeath();
   }
 }
@@ -2293,8 +2245,8 @@ const TRAIN_COLORS = ["#e8323e","#f2f2f5","#ff7a1a","#8b4dff","#19b8d6","#ffc21a
 function draw2D(t, dt) {
   const g = ctx2d, W = canvas.width, H = canvas.height;
   if (!W || !H) return;
-  const vs = visibleSize();
-  if (resizeNeeded(viewSize, vs.w, vs.h, window.devicePixelRatio || 1)) resize();
+  const visSize = visibleSize();
+  if (resizeNeeded(viewSize, visSize.w, visSize.h, window.devicePixelRatio || 1)) resize();
   const dist = game ? game.dist : menuT * 6;
   const px = game ? game.x : 0, py = game ? game.y : 0;
   const camXw = px * LANE_W * 0.45;
