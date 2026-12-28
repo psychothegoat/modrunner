@@ -206,7 +206,7 @@
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28j · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28k · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -290,15 +290,17 @@ const PLAYER_HALF = 0.28;          // mezza larghezza giocatore (unità corsia)
 const OBS_HALF = 0.40;             // mezza larghezza ostacolo
 const COIN_R = 0.30;
 const GRAVITY = 30;
-const JUMP_V = 10.2;               // apice ~1.73, sopra barriera (0.55) con margine
+const JUMP_V = 10.2;               // apice ~1.73, sopra barriera (0.95); da sopra barriera arrivi al tetto treno (2.55)
 const COYOTE_TIME = 0.18;          // salto in aria dopo tetto/rampa (tecnica ranked)
 const JUMP_BUFFER = 0.15;          // salto premuto prima dell'atterraggio
 const LANE_SPEED = 6.2;            // corsie al secondo
 const SKATE_TIME = 12, SKATE_COOL = 8;
 const TRAIN_H = 2.55;              // altezza tetto treno (piedi giocatore)
 const RAMP_LEN = 4.5;              // lunghezza rampa arancione
-const BARRIER_H = 0.55;            // altezza barriera (ci si puo' atterrare sopra)
+const BARRIER_H = 0.95;            // barriera SPESSA/alta: gradino per salire sui treni
+const BARRIER_LEN = 2.8;           // profondita' barriera: ci corri sopra e salti sul tetto
 const BEAM_TOP = 2.3;              // cima trave (atterrabile da sopra)
+const BEAM_LEN = 2.4;              // profondita' trave/cartello: cima calpestabile
 const STEP_UP = 0.45;              // gradino massimo salibile senza crash
 const LAND_TOL = 0.20;             // tolleranza atterraggio swept (piedi sopra superficie)
 const RANKS = [
@@ -607,8 +609,9 @@ class Game {
     // mai ostacoli leggeri in due chunk di fila nella corsia sicura:
     // a velocità max salto+scivolata consecutivi sarebbero ingiusti
     if (this.chunkCount > 2 && !this.lastSafeObs && rSafe < 0.34 + diff * 0.25) {
-      this.obstacles.push({ type: rng() < 0.55 ? "barrier" : "beam",
-        lane: safe, z, len: 0.8, hue: rng() });
+      const safeType = rng() < 0.55 ? "barrier" : "beam";
+      this.obstacles.push({ type: safeType, lane: safe, z,
+        len: safeType === "barrier" ? BARRIER_LEN : BEAM_LEN, hue: rng() });
       this.lastSafeObs = true;
     } else this.lastSafeObs = false;
     // altre corsie: qualsiasi cosa
@@ -629,6 +632,19 @@ class Game {
           if (hasRamp)
             this.obstacles.push({ type: "ramp", lane, z: z - RAMP_LEN, len: RAMP_LEN, hue: rng() });
           this.obstacles.push({ type: "train", lane, z, len, hue: rng(), ramp: hasRamp });
+          // Gradino intenzionale (tecnica Subway): a volte una barriera
+          // spessa nella corsia a fianco del muso del treno, cosi' ci
+          // salti sopra e da li' sul tetto. Mai nella corsia sicura e
+          // solo se quel tratto e' libero: percorso sicuro intatto.
+          if (rng() < 0.5) {
+            const stepLanes = LANES.filter(l => Math.abs(l - lane) === 1 && l !== safe &&
+              this._laneBlockedUntil(l) < z - 1 &&
+              !this.obstacles.some(o => o.lane === l && o.z + o.len > z - 1 && o.z < z + BARRIER_LEN));
+            if (stepLanes.length)
+              this.obstacles.push({ type: "barrier",
+                lane: stepLanes[(rng() * stepLanes.length) | 0],
+                z: z - 0.6, len: BARRIER_LEN, hue: rng(), step: true });
+          }
           // arco di monete sopra rampa+tetto: in No Coin è una trappola sul tetto
           if (hasRamp && rng() < 0.55) {
             this.lastCoinLane = lane;
@@ -642,9 +658,9 @@ class Game {
             }
           }
         } else if (kind < 0.72) {
-          this.obstacles.push({ type: "barrier", lane, z, len: 0.8, hue: rng() });
+          this.obstacles.push({ type: "barrier", lane, z, len: BARRIER_LEN, hue: rng() });
         } else {
-          this.obstacles.push({ type: "beam", lane, z, len: 0.8, hue: rng() });
+          this.obstacles.push({ type: "beam", lane, z, len: BEAM_LEN, hue: rng() });
         }
       }
     }
@@ -1088,7 +1104,7 @@ function chooseRendererMode(canvas, makeCanvas) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, COYOTE_TIME, JUMP_BUFFER, RANKS, TRAIN_H, RAMP_LEN,
+  module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, COYOTE_TIME, JUMP_BUFFER, RANKS, TRAIN_H, RAMP_LEN, BARRIER_H, BARRIER_LEN, BEAM_TOP, BEAM_LEN,
     POWERUP_DEFS, CHARACTERS, BOARDS, defaultProfile, shopAction,
     MISSION_POOL, defaultMissions, activeMissions, applyRunToMissions,
     dailySeed, todayStr,
@@ -1186,7 +1202,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28j · " + (renderMode === "2d"
+  return "v2026-12-28k · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -1209,7 +1225,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28j · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28k · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;
@@ -1567,22 +1583,32 @@ function makeRamp() {
   return m;
 }
 function makeBarrier() {
+  // Barriera SPESSA in profondita': blocco calpestabile, faccia superiore
+  // chiara ben visibile = gradino per salire sui treni.
   const grp = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.85, 0.22),
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.95, BARRIER_H, BARRIER_LEN),
     new THREE.MeshLambertMaterial({ map: barrierTex }));
-  board.position.y = 0.55; board.castShadow = true;
+  board.position.y = BARRIER_H / 2; board.castShadow = true; board.receiveShadow = true;
   grp.add(board);
-  for (const x of [-0.8, 0.8]) grp.add(box(0.14, 0.55, 0.14, 0x23232e, x, 0.27, 0));
+  const topSlab = box(2.02, 0.09, BARRIER_LEN + 0.08, 0xffd23e, 0, BARRIER_H + 0.02, 0);
+  grp.add(topSlab);
+  for (const x of [-0.85, 0.85]) for (const zz of [-BARRIER_LEN/2 + 0.18, BARRIER_LEN/2 - 0.18])
+    grp.add(box(0.16, BARRIER_H, 0.16, 0x23232e, x, BARRIER_H / 2, zz));
   grp.visible = false; scene.add(grp);
   return grp;
 }
 function makeBeam() {
+  // Trave/cartello SPESSO: tetto piatto calpestabile a BEAM_TOP,
+  // si scivola sotto (vano libero fino a ~1.05) o ci si corre sopra.
   const grp = new THREE.Group();
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.15, 0.24),
+  const barH = BEAM_TOP - 1.08;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, barH, BEAM_LEN),
     new THREE.MeshLambertMaterial({ map: beamTex }));
-  bar.position.y = 1.72; bar.castShadow = true;
+  bar.position.y = 1.08 + barH / 2; bar.castShadow = true; bar.receiveShadow = true;
   grp.add(bar);
-  for (const x of [-1.02, 1.02]) grp.add(box(0.16, 2.3, 0.16, 0x23232e, x, 1.15, 0));
+  grp.add(box(2.18, 0.09, BEAM_LEN + 0.08, 0x3ee66b, 0, BEAM_TOP + 0.02, 0));
+  for (const x of [-1.02, 1.02]) for (const zz of [-BEAM_LEN/2 + 0.16, BEAM_LEN/2 - 0.16])
+    grp.add(box(0.16, BEAM_TOP, 0.16, 0x23232e, x, BEAM_TOP / 2, zz));
   grp.visible = false; scene.add(grp);
   return grp;
 }
@@ -1987,6 +2013,7 @@ function refreshMenu() {
       "✖️2 punti doppi, 🛹 skate, 🔑 chiave, 🎁 mystery box.<br>") +
       "🔑 <b>Chiavi:</b> quando muori puoi rianimarti (il timer continua, punti rank ridotti).<br>" +
       "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni. Sfiorare un treno = bonus!<br>" +
+      "🧱 <b>Barriere e travi spesse:</b> saltaci sopra e corrici: da lì salti sul tetto del treno a fianco.<br>" +
       "🎯 <b>Missioni:</b> completale per alzare il moltiplicatore. 🪙 Le monete Classica vanno in banca per personaggi/skate.<br>" +
       "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹 (salva dagli urti, non dalle monete).<br>" +
       "⌨️ Frecce/WASD, <b>spazio = skate</b>, P = pausa.";
@@ -2489,21 +2516,40 @@ function draw2D(t, dt) {
     }
     const x0 = cxw - 1.02, x1 = cxw + 1.02;
     if (o.type === "barrier") {
-      const a = proj(x0, 0, relZ), b = proj(x1, 0, relZ), top = proj(cxw, 0.92, relZ);
+      // blocco spesso: faccia superiore calpestabile + fianco + fronte
+      const a = proj(x0, 0, relZ), b = proj(x1, 0, relZ);
+      const sideX = o.lane <= 0 ? x1 : x0;
       g.fillStyle = "rgba(20,16,40,.3)";
-      g.beginPath(); g.ellipse((a.x+b.x)/2, a.y, (b.x-a.x)*0.52, unit*0.1*a.s, 0, 0, 7); g.fill();
-      g.fillStyle = "#23232e";
-      rr(a.x, top.y, b.x - a.x, a.y - top.y, unit * 0.06 * a.s);
-      chevrons(x0 + 0.12, x1 - 0.12, 0.22, 0.72, relZ, "#ffd23e");
+      g.beginPath(); g.ellipse((a.x+b.x)/2, a.y, (b.x-a.x)*0.55, unit*0.1*a.s, 0, 0, 7); g.fill();
+      g.fillStyle = "#17171f";   // fianco in ombra (profondita')
+      poly([proj(sideX, 0, relZ), proj(sideX, 0, relZ + o.len),
+            proj(sideX, BARRIER_H, relZ + o.len), proj(sideX, BARRIER_H, relZ)]);
+      g.fillStyle = "#3a3a4a";   // faccia superiore chiara = ci corri sopra
+      poly([proj(x0, BARRIER_H, relZ), proj(x1, BARRIER_H, relZ),
+            proj(x1, BARRIER_H, relZ + o.len), proj(x0, BARRIER_H, relZ + o.len)]);
+      g.fillStyle = "#23232e";   // fronte
+      poly([proj(x0, 0, relZ), proj(x1, 0, relZ),
+            proj(x1, BARRIER_H, relZ), proj(x0, BARRIER_H, relZ)]);
+      chevrons(x0 + 0.12, x1 - 0.12, 0.28, 0.78, relZ, "#ffd23e");
     } else if (o.type === "beam") {
       const a = proj(x0, 0, relZ), b = proj(x1, 0, relZ);
-      const top = proj(cxw, 2.3, relZ), bot = proj(cxw, 1.08, relZ);
+      const sideX = o.lane <= 0 ? x1 : x0;
       const pw = Math.max(3, (b.x - a.x) * 0.08);
+      g.fillStyle = "#17171f";   // fianco spesso del cartello
+      poly([proj(sideX, 1.08, relZ), proj(sideX, 1.08, relZ + o.len),
+            proj(sideX, BEAM_TOP, relZ + o.len), proj(sideX, BEAM_TOP, relZ)]);
+      g.fillStyle = "#2e5a3e";   // tetto calpestabile
+      poly([proj(x0, BEAM_TOP, relZ), proj(x1, BEAM_TOP, relZ),
+            proj(x1, BEAM_TOP, relZ + o.len), proj(x0, BEAM_TOP, relZ + o.len)]);
       g.fillStyle = "#23232e";
-      g.fillRect(a.x, top.y, pw, a.y - top.y);
-      g.fillRect(b.x - pw, top.y, pw, a.y - top.y);
-      rr(a.x, top.y, b.x - a.x, bot.y - top.y, unit * 0.06 * a.s);
-      chevrons(x0 + 0.12, x1 - 0.12, 1.28, 2.05, relZ, "#37d67a");
+      for (const zz of [relZ, relZ + o.len]) {
+        const pa = proj(x0, 0, zz), pb = proj(x1, 0, zz), pt = proj(cxw, BEAM_TOP, zz);
+        g.fillRect(pa.x, pt.y, pw * pa.s / Math.max(a.s, .001), pa.y - pt.y);
+        g.fillRect(pb.x - pw * pb.s / Math.max(a.s, .001), pt.y, pw * pb.s / Math.max(a.s, .001), pb.y - pt.y);
+      }
+      poly([proj(x0, 1.08, relZ), proj(x1, 1.08, relZ),
+            proj(x1, BEAM_TOP, relZ), proj(x0, BEAM_TOP, relZ)]);
+      chevrons(x0 + 0.12, x1 - 0.12, 1.32, 2.08, relZ, "#37d67a");
     }
   }
   function drawPower(u) {

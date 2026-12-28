@@ -112,19 +112,19 @@ for (const [name, frac] of [['basso', 0.15], ['medio', 0.5], ['alto', 0.9]]) {
 // Atterraggio sulla cima della barriera.
 {
   const g = fresh();
-  g.obstacles.push({ type: 'barrier', lane: 0, z: g.dist + 1.0, len: 0.8, hue: 0 });
-  g.y = 0.9; g.vy = -3; g.grounded = false;
+  g.obstacles.push({ type: 'barrier', lane: 0, z: g.dist + 1.0, len: 2.8, hue: 0 });
+  g.y = 1.35; g.vy = -3; g.grounded = false;
   let onTop = false;
   for (let t = 0; t < 0.4 && g.state === 'playing'; t += 1/60) {
     g.update(1/60);
-    if (g.grounded && Math.abs(g.y - 0.55) < 0.02) onTop = true;
+    if (g.grounded && Math.abs(g.y - 0.95) < 0.02) onTop = true;
   }
   ok('atterraggio sulla cima barriera', onTop && g.state === 'playing');
 }
 // Atterraggio sulla cima della trave (cadendo da sopra).
 {
   const g = fresh();
-  g.obstacles.push({ type: 'beam', lane: 0, z: g.dist + 1.0, len: 0.8, hue: 0 });
+  g.obstacles.push({ type: 'beam', lane: 0, z: g.dist + 1.0, len: 2.4, hue: 0 });
   g.y = 2.65; g.vy = -3; g.grounded = false;
   let onTop = false;
   for (let t = 0; t < 0.4 && g.state === 'playing'; t += 1/60) {

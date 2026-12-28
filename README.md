@@ -41,6 +41,9 @@ Un solo file `index.html`: telefono e PC (serve connessione per Three.js).
 - 🟧 Le **rampe arancioni** davanti ai treni ti portano sul tetto: corri
   sopra, cambia corsia tetto→tetto o tetto→terra, a fine treno cadi giù.
   Senza rampa il muso del treno è un muro.
+- 🧱 **Barriere e travi sono spesse e calpestabili**: saltaci sopra,
+  corrici e da lì salta sul tetto del treno a fianco (tecnica gradino).
+  A volte una barriera compare apposta a fianco del muso di un treno.
 - 🛹 Lo skate dura 12s, cooldown 8s, si rompe salvandoti da **uno** schianto.
   In No Coin **non** ti salva dalle monete.
 - 🏆 Classifiche separate per modalità: locale nel browser, oppure globale
