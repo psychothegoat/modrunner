@@ -206,7 +206,7 @@
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28h · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28i · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -295,6 +295,10 @@ const LANE_SPEED = 6.2;            // corsie al secondo
 const SKATE_TIME = 12, SKATE_COOL = 8;
 const TRAIN_H = 2.55;              // altezza tetto treno (piedi giocatore)
 const RAMP_LEN = 4.5;              // lunghezza rampa arancione
+const BARRIER_H = 0.55;            // altezza barriera (ci si puo' atterrare sopra)
+const BEAM_TOP = 2.3;              // cima trave (atterrabile da sopra)
+const STEP_UP = 0.45;              // gradino massimo salibile senza crash
+const LAND_TOL = 0.20;             // tolleranza atterraggio swept (piedi sopra superficie)
 const RANKS = [
   { t: 0,   icon: "🥉", name: "Bronzo" },
   { t: 20,  icon: "🥈", name: "Argento" },
@@ -714,9 +718,10 @@ class Game {
         this.coinList.sort((a, b) => a.z - b.z);
       }
     }
-    // verticale con superfici: terra (0), rampe (salita graduale), tetti treni
-    const support = this._supportAt(this.x, this.dist, prevX, prevY);
-    this.supportY = support;
+    // verticale con superfici solide: terra (0), pendenza rampa,
+    // tetto treno, cima barriera/trave. La superficie e' quella VERA
+    // sotto i piedi a (x,z): anche arrivando dal fianco con un salto.
+    const support = this._supportAt(this.x, this.dist);
     if (flying) { /* quota gestita sopra */ }
     else if (this.grounded) {
       if (support >= this.y - 0.02 && support - this.y <= 0.45) {
@@ -729,7 +734,10 @@ class Game {
     if (!this.grounded && !flying) {
       this.vy -= GRAVITY * dt;
       this.y += this.vy * dt;
-      if (this.vy <= 0 && this.y <= support && prevY >= support - 0.35) {
+      // atterraggio swept: i piedi erano sopra la superficie e ora
+      // la attraversano verso il basso -> atterra SULLA superficie
+      // (pendenza rampa, tetto, barriera), mai attraverso.
+      if (this.vy <= 0 && this.y <= support + 0.08 && prevY >= support - LAND_TOL) {
         this.y = support; this.vy = 0; this.grounded = true;
         this.events.push({ type: "land" });
       } else if (this.y <= 0) {
@@ -737,6 +745,8 @@ class Game {
         this.events.push({ type: "land" });
       }
     }
+    this.supportY = this.grounded ? this.y
+      : (support <= this.y + STEP_UP ? support : 0);
     this.onRoof = this.grounded && this.y > TRAIN_H - 0.3;
     if (this.slideT > 0) this.slideT -= dt;
     if (this.invulnT > 0) this.invulnT -= dt;
@@ -804,22 +814,31 @@ class Game {
     }
   }
 
-  /* Altezza della superficie sotto i piedi in (x,z): 0 terra, rampa
-     interpolata, TRAIN_H sul tetto. Tetto/rampa contano solo se ci
-     arrivi da sopra o ci sei già: dal fianco restano muri (crash). */
-  _supportAt(x, z, prevX, prevY) {
+  /* Altezza della superficie solida di un ostacolo a z:
+     rampa = pendenza lineare 0..TRAIN_H, treno = tetto,
+     barriera/trave = cima. -1 se non e' una superficie. */
+  _surfaceHeight(o, z) {
+    if (o.type === "ramp")
+      return TRAIN_H * Math.max(0, Math.min(1, (z - o.z) / o.len));
+    if (o.type === "train") return TRAIN_H;
+    if (o.type === "barrier") return BARRIER_H;
+    if (o.type === "beam") return BEAM_TOP;
+    return -1;
+  }
+
+  /* Superficie vera sotto i piedi in (x,z), per QUALSIASI arrivo
+     (fronte, fianco con salto, caduta, cambio corsia): conta la
+     sovrapposizione orizzontale reale giocatore/ostacolo, la stessa
+     usata dalle collisioni. Atterrare sopra = ci resti; arrivare
+     sotto il bordo superiore = muro (vedi _collide). */
+  _supportAt(x, z) {
     let sup = 0;
     for (const o of this.obstacles) {
       if (o.z > z + 0.3) break;
       if (z < o.z - 0.3 || z > o.z + o.len) continue;
-      if (Math.abs(x - o.lane) >= 0.48) continue;
-      if (o.type === "train") {
-        if (prevY >= TRAIN_H - 0.35) sup = Math.max(sup, TRAIN_H);
-      } else if (o.type === "ramp") {
-        const h = TRAIN_H * Math.max(0, Math.min(1, (z - o.z) / o.len));
-        const wasIn = Math.abs(prevX - o.lane) < 0.48;
-        if (wasIn || h - prevY <= 0.5) sup = Math.max(sup, h);
-      }
+      if (Math.abs(x - o.lane) >= PLAYER_HALF + OBS_HALF) continue;
+      const h = this._surfaceHeight(o, z);
+      if (h > sup) sup = h;
     }
     return sup;
   }
@@ -835,10 +854,17 @@ class Game {
       if (Math.abs(this.x - o.lane) >= PLAYER_HALF + OBS_HALF) continue;
       let hit = false;
       if (o.type === "train") hit = this.y < TRAIN_H - 0.25;   // sul tetto sei salvo
-      else if (o.type === "ramp") hit = false;                 // la rampa si sale
-      else if (o.type === "barrier") hit = this.y < 0.55;
+      else if (o.type === "ramp") {
+        // cuneo solido: sopra la pendenza (o entro un gradino) ci
+        // atterri/sali; sotto il bordo superiore e' un muro laterale:
+        // ci sbatti, non lo attraversi mai.
+        const h = this._surfaceHeight(o, Math.max(o.z, Math.min(o.z + o.len, newDist)));
+        hit = this.y < h - STEP_UP;
+      }
+      else if (o.type === "barrier") hit = this.y < BARRIER_H - 0.05;
       else if (o.type === "beam")
-        hit = this.y < 2.3 && this.y + (this.sliding ? 0.7 : 1.7) > 1.05;
+        hit = this.y < BEAM_TOP - 0.05 &&
+              this.y + (this.sliding ? 0.7 : 1.7) > 1.05;
       if (hit) { this._crash(o); if (this.state !== "playing") return; }
     }
     for (const c of this.coinList) {
@@ -920,8 +946,8 @@ class Game {
       this.invulnT = 1.6;
       this.events.push({ type: "skateBreak" });
       // rimbalza in una corsia libera, o resta invulnerabile finché
-      // la coda del treno non è passata: mai morire "dentro" il treno
-      if (obstacle.type === "train") {
+      // la coda del treno/rampa non è passata: mai morire "dentro"
+      if (obstacle.type === "train" || obstacle.type === "ramp") {
         const free = LANES.filter(l => l !== obstacle.lane &&
           this._laneBlockedUntil(l) < this.dist + 2);
         if (free.length) {
@@ -1134,7 +1160,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28h · " + (renderMode === "2d"
+  return "v2026-12-28i · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -1157,7 +1183,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28h · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28i · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;
