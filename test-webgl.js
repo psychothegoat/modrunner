@@ -1,0 +1,41 @@
+const fs=require('fs');
+const html=fs.readFileSync('index.html','utf8');
+const core=html.slice(html.indexOf('// === CORE_START ==='),html.indexOf('// === CORE_END ==='));
+const m={exports:{}}; new Function('module','exports',core)(m,m.exports);
+const {tryCreateGLContext,chooseRendererMode,GL_ATTRS,Game}=m.exports;
+let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++;console.log((c?'PASS':'FAIL')+' '+n)};
+// stub canvas: behaviour map type->context|null|throw
+const stub=behav=>({calls:[],getContext(type,attrs){this.calls.push([type,attrs]);
+  const b=behav[type]; if(b==='throw')throw new Error('no'); return b||null;}});
+// webgl2 ok
+let c=stub({webgl2:{id:2}});
+let r=tryCreateGLContext(c);
+ok('webgl2 ok -> webgl2',r&&r.type==='webgl2'&&r.gl.id===2);
+ok('attrs permissive',GL_ATTRS.failIfMajorPerformanceCaveat===false&&GL_ATTRS.antialias===false&&GL_ATTRS.powerPreference==='default');
+// webgl2 fail -> webgl1 ok
+c=stub({webgl2:null,webgl:{id:1}});
+r=tryCreateGLContext(c);
+ok('webgl2 fail -> webgl1',r&&r.type==='webgl1'&&r.gl.id===1);
+ok('tried webgl2 first',c.calls[0][0]==='webgl2'&&c.calls[1][0]==='webgl');
+// webgl2 throws, webgl null, experimental ok
+c=stub({webgl2:'throw',webgl:null,'experimental-webgl':{id:0}});
+r=tryCreateGLContext(c);
+ok('experimental fallback -> webgl1',r&&r.type==='webgl1');
+// all fail -> null -> 2d mode
+c=stub({});
+ok('all fail -> null',tryCreateGLContext(c)===null);
+ok('all fail -> mode 2d',chooseRendererMode(stub({}))==='2d');
+ok('webgl1 -> mode webgl1',chooseRendererMode(stub({webgl:{}}))==='webgl1');
+// static checks
+ok('three pinned r147 (WebGL1 fallback)',html.includes('three@0.147.0'));
+ok('no r160',!html.includes('three@0.160'));
+ok('context passed to renderer',html.includes('context: gl'));
+ok('2d fallback renderer present',html.includes('function draw2D')&&html.includes('Modalità 2D (WebGL non disponibile)'));
+ok('stamp v2026-12-28e',html.includes('v2026-12-28e'));
+ok('no error-screen throw on webgl fail',!html.includes('WebGL non disponibile su questo browser'));
+ok('hint hardware acceleration',html.includes('accelerazione hardware'));
+// logic still alive
+const g=new Game({mode:'nocoin',seed:42}); g.start();
+for(let i=0;i<60*10;i++)g.update(1/60);
+ok('logic advances',g.time>0.5||g.state==='dying');
+console.log(pass+' passed, '+fail+' failed'); process.exit(fail?1:0);

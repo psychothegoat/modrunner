@@ -81,3 +81,7 @@ in circa un minuto.
 - `index.html` — gioco completo (HTML + CSS + JS canvas, nessuna dipendenza).
 - `supabase.sql` — schema classifica globale + RLS.
 - `README.md` — questo file.
+
+## Rendering
+
+Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28e).

@@ -179,7 +179,7 @@
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28d · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28e · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -232,7 +232,7 @@ Controlla la connessione e ricarica la pagina.</div></div>
   }, 9000);
 </script>
 <script type="importmap">
-{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+{ "imports": { "three": "https://unpkg.com/three@0.147.0/build/three.module.js" } }
 </script>
 <script type="module">
 "use strict";
@@ -660,10 +660,31 @@ function projectNDC(p, cam, look, fovDeg, aspect) {
   return { x: dot(d, right) / (zc * t * aspect), y: dot(d, up) / (zc * t), z: zc };
 }
 function shouldShowHands(screen) { return screen === "dying"; }
+/* Catena fallback WebGL, pura e testabile: prova webgl2, poi webgl,
+   poi experimental-webgl, con attributi permissivi (niente
+   failIfMajorPerformanceCaveat, niente antialias forzato).
+   Ritorna {type, gl} oppure null se WebGL non e' disponibile. */
+const GL_ATTRS = { failIfMajorPerformanceCaveat: false, antialias: false,
+  powerPreference: "default", preserveDrawingBuffer: false,
+  alpha: false, depth: true, stencil: false };
+function tryCreateGLContext(canvas) {
+  for (const type of ["webgl2", "webgl", "experimental-webgl"]) {
+    try {
+      const gl = canvas.getContext(type, GL_ATTRS);
+      if (gl) return { type: type === "webgl2" ? "webgl2" : "webgl1", gl };
+    } catch (e) { /* prova il prossimo */ }
+  }
+  return null;
+}
+function chooseRendererMode(canvas) {
+  const r = tryCreateGLContext(canvas);
+  return r ? r.type : "2d";
+}
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { Game, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN,
-    cameraFrame, computeResize, resizeNeeded, projectNDC, shouldShowHands };
+    cameraFrame, computeResize, resizeNeeded, projectNDC, shouldShowHands,
+    tryCreateGLContext, chooseRendererMode, GL_ATTRS };
 }
 
 // === CORE_END ===
@@ -691,37 +712,66 @@ let deathT = 0, menuT = 0, shake = 0, toastT = 0, runPhase = 0;
 
 /* ---------------- Three setup ---------------- */
 const LANE_W = 2.3;
-const canvas = $("game");
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true,
-    powerPreference: "high-performance", failIfMajorPerformanceCaveat: false });
-} catch (e) {
-  document.getElementById("loadError").style.display = "flex";
-  document.getElementById("loadError").firstElementChild.innerHTML =
-    "WebGL non disponibile su questo browser.<br>Prova a ricaricare o aggiorna Chrome.";
-  throw e;
+let canvas = $("game");
+let renderer = null, ctx2d = null, renderMode = "2d";
+/* Probe su canvas usa-e-getta: se WebGL manca, il canvas vero resta
+   libero per il contesto 2D (un canvas accetta un solo tipo). */
+const probe = tryCreateGLContext(document.createElement("canvas"));
+if (probe) {
+  try { const lc = probe.gl.getExtension("WEBGL_lose_context"); if (lc) lc.loseContext(); } catch (e) {}
+  try {
+    const gl = canvas.getContext(probe.type === "webgl2" ? "webgl2" : "webgl", GL_ATTRS);
+    if (!gl) throw new Error("context null");
+    renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false,
+      powerPreference: "default", failIfMajorPerformanceCaveat: false });
+    renderMode = probe.type;
+  } catch (e) { renderer = null; }
 }
-renderer.setClearColor(0xa8c8f0, 1);
-canvas.addEventListener("webglcontextlost", e => {
-  e.preventDefault();
-  const le = document.getElementById("loadError");
-  le.style.display = "flex";
-  le.firstElementChild.innerHTML =
-    "Grafica 3D interrotta (context lost).<br>" +
-    '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
-  const bi = document.getElementById("buildInfo");
-  if (bi) bi.textContent = "v2026-12-28d · WebGL: CONTEXT LOST";
-});
-canvas.addEventListener("webglcontextrestored", () => location.reload());
-(function () {
-  const bi = document.getElementById("buildInfo");
-  if (bi) bi.textContent = "v2026-12-28d · WebGL OK · " +
-    renderer.domElement.width + "x" + renderer.domElement.height;
-})();
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+if (!renderer) {
+  /* WebGL davvero non disponibile (o renderer fallito): fallback
+     Canvas2D giocabile, mai schermata d'errore. Se il canvas e' gia'
+     bloccato su un contesto WebGL, lo sostituisco con uno pulito. */
+  ctx2d = canvas.getContext("2d");
+  if (!ctx2d) {
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    ctx2d = canvas.getContext("2d");
+  }
+  renderMode = "2d";
+}
+function stampText(extra) {
+  return "v2026-12-28e · " + (renderMode === "2d"
+    ? "Modalità 2D (WebGL non disponibile)"
+    : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
+}
+function refreshStamp() {
+  const bi = $("buildInfo");
+  if (!bi) return;
+  bi.innerHTML = stampText(renderer ? " · " + canvas.width + "x" + canvas.height : "") +
+    (renderMode === "2d"
+      ? "<br>Per la grafica 3D: aggiorna Chrome e attiva l'accelerazione hardware " +
+        "(Impostazioni Chrome &gt; Sistema). Intanto giochi in 2D."
+      : "");
+}
+if (renderer) {
+  renderer.setClearColor(0xa8c8f0, 1);
+  canvas.addEventListener("webglcontextlost", e => {
+    e.preventDefault();
+    const le = document.getElementById("loadError");
+    le.style.display = "flex";
+    le.firstElementChild.innerHTML =
+      "Grafica 3D interrotta (context lost).<br>" +
+      '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
+    const bi = document.getElementById("buildInfo");
+    if (bi) bi.textContent = "v2026-12-28e · WebGL: CONTEXT LOST";
+  });
+  canvas.addEventListener("webglcontextrestored", () => location.reload());
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;   // API r147 (WebGL1 ok)
+}
+refreshStamp();
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa8c8f0);
@@ -758,8 +808,14 @@ function resize() {
   if (viewSize && next.bufferW === viewSize.bufferW &&
       next.bufferH === viewSize.bufferH && next.dpr === viewSize.dpr) return;
   viewSize = next;
-  renderer.setPixelRatio(viewSize.dpr);
-  renderer.setSize(viewSize.cssW, viewSize.cssH, false);
+  if (renderer) {
+    renderer.setPixelRatio(viewSize.dpr);
+    renderer.setSize(viewSize.cssW, viewSize.cssH, false);
+  } else {
+    canvas.width = viewSize.bufferW;
+    canvas.height = viewSize.bufferH;
+  }
+  refreshStamp();
   canvas.style.width = viewSize.cssW + "px";
   canvas.style.height = viewSize.cssH + "px";
   camera.aspect = viewSize.aspect;   // SEMPRE w/h, mai h/w
@@ -782,7 +838,7 @@ function makeTex(w, h, draw) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   draw(c.getContext("2d"), w, h);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  t.encoding = THREE.sRGBEncoding;
   t.anisotropy = 4;
   return t;
 }
@@ -1555,6 +1611,227 @@ canvas.addEventListener("touchend", e => {
   touchStart = null;
 }, { passive: true });
 
+
+/* ---------------- fallback Canvas2D (WebGL assente) ----------------
+   Pseudo-3D giocabile con la stessa logica: personaggio centrato nel
+   terzo inferiore, corsie leggibili, treni/rampe/monete proiettati. */
+const TRAIN_COLORS = ["#e8323e","#f2f2f5","#ff7a1a","#8b4dff","#19b8d6","#ffc21a"];
+function draw2D(t, dt) {
+  const g = ctx2d, W = canvas.width, H = canvas.height;
+  if (!W || !H) return;
+  const vs = visibleSize();
+  if (resizeNeeded(viewSize, vs.w, vs.h, window.devicePixelRatio || 1)) resize();
+  const dist = game ? game.dist : menuT * 6;
+  const px = game ? game.x : 0, py = game ? game.y : 0;
+  const camXw = px * LANE_W * 0.55;
+  const unit = W * 0.115, cx = W / 2, horizon = H * 0.36, groundY = H * 0.80;
+  const shX = shake > 0 ? (Math.random() - 0.5) * shake * 0.6 : 0;
+  const shY = shake > 0 ? (Math.random() - 0.5) * shake * 0.6 : 0;
+  const proj = (wx, y, relZ) => {
+    const sc = 1 / (1 + Math.max(relZ, -2.5) * 0.045);
+    return { x: cx + (wx - camXw) * unit * sc + shX,
+             y: horizon + (groundY - horizon) * sc - y * unit * 1.12 * sc + shY,
+             s: sc };
+  };
+  // cielo
+  const sky = g.createLinearGradient(0, 0, 0, horizon * 1.4);
+  sky.addColorStop(0, "#7fb2ee"); sky.addColorStop(1, "#cfd8f7");
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#fff6d8";
+  g.beginPath(); g.arc(W * 0.82, H * 0.10, W * 0.045, 0, 7); g.fill();
+  g.fillStyle = "rgba(255,255,255,.92)";
+  for (let i = 0; i < 5; i++) {
+    const cxx = ((i * 0.23 + 0.06 - (dist * 0.002 + t * 0.004) % 1.2 + 1.2) % 1.2 - 0.1) * W;
+    const cyy = H * (0.07 + (i % 3) * 0.05), cw = W * 0.16;
+    g.fillRect(cxx, cyy, cw, H * 0.022); g.fillRect(cxx + cw * 0.2, cyy - H * 0.018, cw * 0.55, H * 0.02);
+  }
+  // palazzi pastello ai lati
+  const bCols = ["#f2b8c6","#c9b8f2","#a8d8c8","#f7d9a8","#b8c8f2"];
+  for (let side = -1; side <= 1; side += 2)
+    for (let i = 0; i < 7; i++) {
+      const relZ = ((i * 14 - dist) % 98 + 98) % 98 + 4;
+      const base = proj(side * (7.5 + (i % 3) * 2.2), 0, relZ);
+      const bh = (5 + (i * 37 % 5)) * unit * base.s, bw = 3.4 * unit * base.s;
+      g.fillStyle = bCols[(i + (side > 0 ? 2 : 0)) % bCols.length];
+      g.fillRect(base.x - bw / 2, base.y - bh, bw, bh);
+      g.fillStyle = "rgba(255,240,180,.9)";
+      for (let wy = 0; wy < 4; wy++) for (let wx = 0; wx < 3; wx++)
+        if ((i + wy + wx) % 2) g.fillRect(base.x - bw/2 + bw*(0.15+wx*0.3), base.y - bh + bh*(0.12+wy*0.22), bw*0.16, bh*0.12);
+    }
+  // suolo + pista
+  g.fillStyle = "#b9c4e4"; g.fillRect(0, horizon, W, H - horizon);
+  const bedL = proj(-LANE_W * 1.72, 0, 90), bedR = proj(LANE_W * 1.72, 0, 90);
+  const bedLb = proj(-LANE_W * 1.72, 0, -3), bedRb = proj(LANE_W * 1.72, 0, -3);
+  g.fillStyle = "#4a4460";
+  g.beginPath(); g.moveTo(bedL.x, bedL.y); g.lineTo(bedR.x, bedR.y);
+  g.lineTo(bedRb.x, bedRb.y); g.lineTo(bedLb.x, bedLb.y); g.closePath(); g.fill();
+  // traversine in movimento
+  g.strokeStyle = "#6b4a2f"; g.lineWidth = Math.max(2, W * 0.006);
+  for (let i = 0; i < 26; i++) {
+    const relZ = ((i * 2.2 - dist) % 57.2 + 57.2) % 57.2 - 2;
+    const a = proj(-LANE_W * 1.62, 0, relZ), b = proj(LANE_W * 1.62, 0, relZ);
+    g.globalAlpha = Math.min(1, a.s * 1.6);
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+  g.globalAlpha = 1;
+  // rotaie
+  g.strokeStyle = "#e8ecf5"; g.lineWidth = Math.max(2, W * 0.007);
+  for (const lane of LANES) for (const off of [-0.62, 0.62]) {
+    const a = proj(lane * LANE_W + off, 0, 90), b = proj(lane * LANE_W + off, 0, -3);
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+  const poly = pts => { g.beginPath(); pts.forEach((pt, i) =>
+    i ? g.lineTo(pt.x, pt.y) : g.moveTo(pt.x, pt.y)); g.closePath(); g.fill(); };
+  function drawTrain(o, relZ) {
+    const col = TRAIN_COLORS[Math.floor((o.hue || 0) * TRAIN_COLORS.length) % TRAIN_COLORS.length];
+    const x0 = o.lane * LANE_W - 0.98, x1 = o.lane * LANE_W + 0.98;
+    const f = relZ, bk = relZ + o.len;
+    // fianco verso il centro + tetto
+    const sideX = o.lane <= 0 ? x1 : x0;
+    g.fillStyle = col;
+    poly([proj(sideX, 0, f), proj(sideX, 0, bk), proj(sideX, TRAIN_H, bk), proj(sideX, TRAIN_H, f)]);
+    g.fillStyle = "rgba(0,0,0,.18)";
+    poly([proj(sideX, 0, f), proj(sideX, 0, bk), proj(sideX, TRAIN_H, bk), proj(sideX, TRAIN_H, f)]);
+    g.fillStyle = "#e8e8f0";
+    poly([proj(x0, TRAIN_H, f), proj(x1, TRAIN_H, f), proj(x1, TRAIN_H, bk), proj(x0, TRAIN_H, bk)]);
+    // finestre sul fianco
+    g.fillStyle = "#1c2b4a";
+    for (let wz = f + 1.2; wz < bk - 0.8; wz += 2.1) {
+      const a = proj(sideX, TRAIN_H - 0.55, wz), b = proj(sideX, TRAIN_H - 0.55, wz + 1.2);
+      const c2 = proj(sideX, TRAIN_H - 1.25, wz + 1.2), d = proj(sideX, TRAIN_H - 1.25, wz);
+      poly([a, b, c2, d]);
+    }
+    // muso
+    const fl = proj(x0, 0, f), fr = proj(x1, 0, f), tr = proj(x1, TRAIN_H, f), tl = proj(x0, TRAIN_H, f);
+    g.fillStyle = col; poly([fl, fr, tr, tl]);
+    g.fillStyle = "#1c2b4a";
+    const wTop = tl.y + (fl.y - tl.y) * 0.16, wBot = tl.y + (fl.y - tl.y) * 0.44;
+    g.fillRect(fl.x + (fr.x - fl.x) * 0.10, wTop, (fr.x - fl.x) * 0.80, wBot - wTop);
+    g.fillStyle = "#ffffff";
+    g.fillRect(fl.x, tl.y + (fl.y - tl.y) * 0.60, fr.x - fl.x, (fl.y - tl.y) * 0.10);
+    g.fillStyle = "#fff3b0";
+    for (const fx of [0.18, 0.82]) {
+      g.beginPath();
+      g.arc(fl.x + (fr.x - fl.x) * fx, tl.y + (fl.y - tl.y) * 0.84,
+        Math.max(2, (fr.x - fl.x) * 0.07), 0, 7); g.fill();
+    }
+  }
+  function drawObstacle(o) {
+    const relZ = o.z - dist;
+    if (relZ < -o.len - 2 || relZ > 95) return;
+    const cxw = o.lane * LANE_W;
+    if (o.type === "train") { drawTrain(o, relZ); return; }
+    if (o.type === "ramp") {
+      const x0 = cxw - 0.95, x1 = cxw + 0.95;
+      g.fillStyle = "#ff7a1a";
+      poly([proj(x0, 0, relZ), proj(x1, 0, relZ),
+            proj(x1, TRAIN_H, relZ + o.len), proj(x0, TRAIN_H, relZ + o.len)]);
+      g.strokeStyle = "#ffffff"; g.lineWidth = Math.max(2, W * 0.008);
+      for (let i = 1; i <= 3; i++) {
+        const zz = relZ + o.len * i / 4, yy = TRAIN_H * i / 4;
+        const a = proj(x0 + 0.25, yy, zz), b = proj(cxw, yy + 0.28, zz + 0.7), c2 = proj(x1 - 0.25, yy, zz);
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c2.x, c2.y); g.stroke();
+      }
+      return;
+    }
+    const a = proj(cxw - 0.98, 0, relZ), b = proj(cxw + 0.98, 0, relZ);
+    if (o.type === "barrier") {
+      const top = proj(cxw, 0.85, relZ);
+      g.fillStyle = "#23232e"; g.fillRect(a.x, top.y, b.x - a.x, a.y - top.y);
+      g.fillStyle = "#ffd23e";
+      const n = 4, sw = (b.x - a.x) / n;
+      for (let i = 0; i < n; i++) if (i % 2 === 0)
+        g.fillRect(a.x + i * sw, top.y + (a.y - top.y) * 0.25, sw * 0.7, (a.y - top.y) * 0.5);
+    } else if (o.type === "beam") {
+      const top = proj(cxw, 2.2, relZ), bot = proj(cxw, 1.05, relZ);
+      g.fillStyle = "#23232e";
+      g.fillRect(a.x, top.y, Math.max(3, (b.x - a.x) * 0.07), a.y - top.y);
+      g.fillRect(b.x - Math.max(3, (b.x - a.x) * 0.07), top.y, Math.max(3, (b.x - a.x) * 0.07), a.y - top.y);
+      g.fillRect(a.x, top.y, b.x - a.x, bot.y - top.y);
+      g.fillStyle = "#37d67a";
+      const n = 4, sw = (b.x - a.x) / n;
+      for (let i = 0; i < n; i++) if (i % 2 === 0)
+        g.fillRect(a.x + i * sw, top.y + (bot.y - top.y) * 0.3, sw * 0.7, (bot.y - top.y) * 0.4);
+    }
+  }
+  function drawCoin(c) {
+    const relZ = c.z - dist;
+    if (c.taken || relZ < -1.5 || relZ > 90) return;
+    const p = proj(c.lane * LANE_W, c.y, relZ);
+    const r = 0.42 * unit * p.s;
+    if (r < 1.2) return;
+    const squash = Math.abs(Math.cos(t * 4 + c.z));
+    g.fillStyle = "#ffc21a";
+    g.beginPath(); g.ellipse(p.x, p.y, r * (0.25 + 0.75 * squash), r, 0, 0, 7); g.fill();
+    g.fillStyle = "#ffe066";
+    g.beginPath(); g.ellipse(p.x, p.y, r * 0.62 * (0.25 + 0.75 * squash), r * 0.62, 0, 0, 7); g.fill();
+  }
+  function drawPlayer() {
+    if (game && game.invulnT > 0 && screen === "playing" &&
+        Math.floor(t * 14) % 2 === 0) return;
+    const feet = proj(px * LANE_W, py, 0);
+    const sup = proj(px * LANE_W, game ? game.supportY : 0, 0);
+    g.fillStyle = "rgba(20,16,40,.35)";
+    g.beginPath(); g.ellipse(sup.x, sup.y, unit * 0.52, unit * 0.14, 0, 0, 7); g.fill();
+    const u = unit, sliding = game && game.sliding;
+    const airborne = game && !game.grounded;
+    const skating = game && game.skate.state === "active";
+    if (screen === "playing" && game && game.grounded && !sliding) runPhase += dt * 11;
+    const swing = Math.sin(runPhase);
+    const bob = (game && game.grounded && !sliding && screen === "playing")
+      ? Math.abs(Math.sin(runPhase)) * u * 0.07 : Math.sin(t * 2.2) * u * 0.03;
+    const hipY = feet.y - u * (sliding ? 0.42 : 0.92) - bob;
+    const lean = clamp(((game ? game.lane : 0) - px) * 0.35, -0.3, 0.3);
+    g.save(); g.translate(feet.x, feet.y); g.rotate(lean);
+    const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y - feet.y, w, h); };
+    if (skating) { R(-u * 0.55, feet.y - u * 0.10, u * 1.1, u * 0.09, "#ff3b4e");
+      R(-u * 0.45, feet.y - u * 0.02, u * 0.16, u * 0.10, "#22222e");
+      R(u * 0.30, feet.y - u * 0.02, u * 0.16, u * 0.10, "#22222e"); }
+    // gambe blu
+    const legSwing = sliding ? 0.5 : airborne ? 0.35 : swing * 0.42;
+    R(-u * 0.34 + legSwing * u * 0.4, hipY, u * 0.30, feet.y - hipY - u * 0.06, "#2456d6");
+    R(u * 0.06 - legSwing * u * 0.4, hipY, u * 0.30, feet.y - hipY - u * 0.06, "#1b44ad");
+    // braccia spalancate
+    g.strokeStyle = "#f2c49b"; g.lineWidth = u * 0.20; g.lineCap = "round";
+    const armY = hipY - u * (sliding ? 0.25 : 0.62);
+    const armLift = airborne ? -u * 0.55 : swing * u * 0.22;
+    g.beginPath(); g.moveTo(-u * 0.36, armY); g.lineTo(-u * 1.02, armY - u * 0.28 + armLift); g.stroke();
+    g.beginPath(); g.moveTo(u * 0.36, armY); g.lineTo(u * 1.02, armY - u * 0.28 - armLift); g.stroke();
+    // torso rosa + zaino con stella
+    const torsoH = u * (sliding ? 0.55 : 0.78);
+    R(-u * 0.40, hipY - torsoH, u * 0.80, torsoH, "#ff4fa3");
+    R(-u * 0.33, hipY - torsoH + u * 0.08, u * 0.66, torsoH - u * 0.16, "#23232e");
+    g.fillStyle = "#ffd23e";
+    const sx = 0, sy = hipY - torsoH / 2 - feet.y;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? u * 0.10 : u * 0.22;
+      const vx = sx + Math.cos(ang) * rr, vy = sy + Math.sin(ang) * rr;
+      i ? g.lineTo(vx, vy) : g.moveTo(vx, vy);
+    }
+    g.closePath(); g.fill();
+    // testa squadrata + capelli neri voluminosi
+    const headY = hipY - torsoH - u * 0.62;
+    R(-u * 0.34, headY, u * 0.68, u * 0.62, "#f2c49b");
+    R(-u * 0.44, headY - u * 0.22, u * 0.88, u * 0.52, "#14141c");
+    R(-u * 0.44, headY + u * 0.20, u * 0.16, u * 0.42, "#14141c");
+    R(u * 0.28, headY + u * 0.20, u * 0.16, u * 0.42, "#14141c");
+    g.restore();
+  }
+  const entities = [];
+  if (game) {
+    for (const o of game.obstacles) entities.push({ z: o.z - dist, o });
+    for (const c of game.coinList) entities.push({ z: c.z - dist, c });
+  } else {
+    entities.push({ z: 20, o: { type: "train", lane: -1, z: dist + 20, len: 22, hue: 0.05 } });
+    entities.push({ z: 34, o: { type: "train", lane: 1, z: dist + 34, len: 26, hue: 0.62 } });
+  }
+  entities.sort((a, b) => b.z - a.z);
+  for (const e of entities) if (e.z >= 0.5) (e.o ? drawObstacle(e.o) : drawCoin(e.c));
+  drawPlayer();
+  for (const e of entities) if (e.z < 0.5) (e.o ? drawObstacle(e.o) : drawCoin(e.c));
+}
+
 /* ---------------- loop ---------------- */
 let lastTs = performance.now(), splashT = 0;
 function frame(ts) {
@@ -1582,11 +1859,15 @@ function frame(ts) {
     if (deathT >= 1.45) showResults();
   }
   if (!shouldShowHands(screen)) hideHands();  // force-hide ogni frame fuori da dying
-  const laneVel = syncPlayer(screen === "paused" ? 0 : dt, t);
-  syncWorld(t);
-  syncCamera(dt, laneVel);
-  updateParticles(screen === "paused" ? 0 : dt);
-  renderer.render(scene, camera);
+  if (renderMode === "2d") {
+    draw2D(t, screen === "paused" ? 0 : dt);
+  } else {
+    const laneVel = syncPlayer(screen === "paused" ? 0 : dt, t);
+    syncWorld(t);
+    syncCamera(dt, laneVel);
+    updateParticles(screen === "paused" ? 0 : dt);
+    renderer.render(scene, camera);
+  }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $("toast").style.opacity = 0; }
 }
 window.__modrunnerReady = true;
