@@ -194,6 +194,8 @@ const GRAVITY = 30;
 const JUMP_V = 10.2;               // apice ~1.73, sopra barriera (0.55) con margine
 const LANE_SPEED = 6.2;            // corsie al secondo
 const SKATE_TIME = 12, SKATE_COOL = 8;
+const TRAIN_H = 2.55;              // altezza tetto treno (piedi giocatore)
+const RAMP_LEN = 4.5;              // lunghezza rampa arancione
 const RANKS = [
   { t: 0,   icon: "🥉", name: "Bronzo" },
   { t: 20,  icon: "🥈", name: "Argento" },
@@ -242,6 +244,9 @@ class Game {
     this.lane = 0;                 // corsia target -1..1
     this.x = 0;                    // posizione laterale continua
     this.y = 0; this.vy = 0;
+    this.grounded = true;          // a terra / su rampa / su tetto
+    this.supportY = 0;             // altezza superficie sotto i piedi
+    this.onRoof = false;
     this.slideT = 0;
     this.invulnT = 0;
     this.skate = { state: "ready", t: 0 };  // ready | active | cool
@@ -273,10 +278,10 @@ class Game {
     if (action === "left" && this.lane > -1) this.lane--;
     else if (action === "right" && this.lane < 1) this.lane++;
     else if (action === "jump") {
-      if (this.y <= 0.001) { this.vy = JUMP_V; this.slideT = 0; this.events.push({ type: "jump" }); }
+      if (this.grounded) { this.vy = JUMP_V; this.grounded = false; this.slideT = 0; this.events.push({ type: "jump" }); }
     } else if (action === "slide") {
       this.slideT = 0.68;
-      if (this.y > 0) this.vy = Math.min(this.vy, -16);   // caduta rapida
+      if (!this.grounded) this.vy = Math.min(this.vy, -16);   // caduta rapida
     } else if (action === "skate") {
       if (this.skate.state === "ready") {
         this.skate = { state: "active", t: SKATE_TIME };
@@ -284,7 +289,7 @@ class Game {
       }
     }
   }
-  get sliding() { return this.slideT > 0 && this.y <= 0.001; }
+  get sliding() { return this.slideT > 0 && this.grounded; }
 
   /* ---------- spawn con percorso sicuro garantito ----------
      Ogni chunk ha una "corsia sicura": lì niente treni e (in No Coin)
@@ -320,10 +325,13 @@ class Game {
     this.safePath.push({ z, lane: safe });
     // ostacolo leggero nella corsia sicura
     const rSafe = rng();
-    if (this.chunkCount > 2 && rSafe < 0.30 + diff * 0.25) {
+    // mai ostacoli leggeri in due chunk di fila nella corsia sicura:
+    // a velocità max salto+scivolata consecutivi sarebbero ingiusti
+    if (this.chunkCount > 2 && !this.lastSafeObs && rSafe < 0.34 + diff * 0.25) {
       this.obstacles.push({ type: rng() < 0.55 ? "barrier" : "beam",
         lane: safe, z, len: 0.8, hue: rng() });
-    }
+      this.lastSafeObs = true;
+    } else this.lastSafeObs = false;
     // altre corsie: qualsiasi cosa
     for (const lane of LANES) {
       if (lane === safe) continue;
@@ -334,7 +342,26 @@ class Game {
         const kind = rng();
         if (kind < 0.42) {
           const len = 16 + rng() * 18;                       // treno lungo 16-34
-          this.obstacles.push({ type: "train", lane, z, len, hue: rng() });
+          // rampa arancione davanti al treno (core gameplay): sali sul tetto.
+          // Solo se il tratto prima è libero: niente rampe dentro altri treni/ostacoli.
+          const rampClear = this._laneBlockedUntil(lane) < z - RAMP_LEN - 1 &&
+            !this.obstacles.some(o => o.lane === lane && o.z + o.len > z - RAMP_LEN - 1 && o.z < z);
+          const hasRamp = rampClear && rng() < 0.7;
+          if (hasRamp)
+            this.obstacles.push({ type: "ramp", lane, z: z - RAMP_LEN, len: RAMP_LEN, hue: rng() });
+          this.obstacles.push({ type: "train", lane, z, len, hue: rng(), ramp: hasRamp });
+          // arco di monete sopra rampa+tetto: in No Coin è una trappola sul tetto
+          if (hasRamp && rng() < 0.55) {
+            this.lastCoinLane = lane;
+            const n = 7;
+            for (let i = 0; i < n; i++) {
+              const cz = z - RAMP_LEN + 0.6 + i * 1.7;
+              const cy = (cz < z
+                ? TRAIN_H * (cz - (z - RAMP_LEN)) / RAMP_LEN
+                : TRAIN_H) + 0.55;
+              this.coinList.push({ lane, z: cz, y: cy, taken: false });
+            }
+          }
         } else if (kind < 0.72) {
           this.obstacles.push({ type: "barrier", lane, z, len: 0.8, hue: rng() });
         } else {
@@ -356,7 +383,7 @@ class Game {
       }
     }
     // spaziatura: tempo di reazione sempre >= ~0.8s anche a velocità max
-    const gap = 15 + rng() * 5 - diff * 2;
+    const gap = 16.5 + rng() * 5 - diff * 1.5;   // >=15: reazione ok a velocità max
     this.nextChunkZ = z + gap;
   }
 
@@ -376,17 +403,35 @@ class Game {
     this.time += dt;
     this.speed = Math.min(26, 11 + this.time * 0.16);
     const prevDist = this.dist;
+    const prevX = this.x, prevY = this.y;
     this.dist += this.speed * dt;
     // laterale
     const dx = this.lane - this.x;
     const maxMove = LANE_SPEED * dt;
     this.x += Math.max(-maxMove, Math.min(maxMove, dx));
-    // verticale
-    if (this.y > 0 || this.vy > 0) {
+    // verticale con superfici: terra (0), rampe (salita graduale), tetti treni
+    const support = this._supportAt(this.x, this.dist, prevX, prevY);
+    this.supportY = support;
+    if (this.grounded) {
+      if (support >= this.y - 0.02 && support - this.y <= 0.45) {
+        this.y = support; this.vy = 0;               // segue rampa/tetto/terra
+      } else if (support < this.y - 0.02) {
+        this.grounded = false; this.vy = 0;          // fine tetto / cambio corsia: cade
+      }
+      // support molto più alto = muso/fianco treno: ci pensa _collide (crash)
+    }
+    if (!this.grounded) {
       this.vy -= GRAVITY * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) { this.y = 0; this.vy = 0; this.events.push({ type: "land" }); }
+      if (this.vy <= 0 && this.y <= support && prevY >= support - 0.35) {
+        this.y = support; this.vy = 0; this.grounded = true;
+        this.events.push({ type: "land" });
+      } else if (this.y <= 0) {
+        this.y = 0; this.vy = 0; this.grounded = true;
+        this.events.push({ type: "land" });
+      }
     }
+    this.onRoof = this.grounded && this.y > TRAIN_H - 0.3;
     if (this.slideT > 0) this.slideT -= dt;
     if (this.invulnT > 0) this.invulnT -= dt;
     // skate
@@ -421,6 +466,26 @@ class Game {
     }
   }
 
+  /* Altezza della superficie sotto i piedi in (x,z): 0 terra, rampa
+     interpolata, TRAIN_H sul tetto. Tetto/rampa contano solo se ci
+     arrivi da sopra o ci sei già: dal fianco restano muri (crash). */
+  _supportAt(x, z, prevX, prevY) {
+    let sup = 0;
+    for (const o of this.obstacles) {
+      if (o.z > z + 0.3) break;
+      if (z < o.z - 0.3 || z > o.z + o.len) continue;
+      if (Math.abs(x - o.lane) >= 0.48) continue;
+      if (o.type === "train") {
+        if (prevY >= TRAIN_H - 0.35) sup = Math.max(sup, TRAIN_H);
+      } else if (o.type === "ramp") {
+        const h = TRAIN_H * Math.max(0, Math.min(1, (z - o.z) / o.len));
+        const wasIn = Math.abs(prevX - o.lane) < 0.48;
+        if (wasIn || h - prevY <= 0.5) sup = Math.max(sup, h);
+      }
+    }
+    return sup;
+  }
+
   /* Collisioni swept: intervallo percorso nel frame contro
      intervallo dell'ostacolo. Niente tunneling a nessuna velocità. */
   _collide(prevDist, newDist) {
@@ -430,9 +495,11 @@ class Game {
       if (o.z + o.len < p0) continue;
       if (Math.abs(this.x - o.lane) >= PLAYER_HALF + OBS_HALF) continue;
       let hit = false;
-      if (o.type === "train") hit = this.y < 2.4;
+      if (o.type === "train") hit = this.y < TRAIN_H - 0.25;   // sul tetto sei salvo
+      else if (o.type === "ramp") hit = false;                 // la rampa si sale
       else if (o.type === "barrier") hit = this.y < 0.55;
-      else if (o.type === "beam") hit = !(this.sliding) || this.y > 0.25;
+      else if (o.type === "beam")
+        hit = this.y < 2.3 && this.y + (this.sliding ? 0.7 : 1.7) > 1.05;
       if (hit) { this._crash(o); if (this.state !== "playing") return; }
     }
     for (const c of this.coinList) {
@@ -487,7 +554,7 @@ class Game {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { Game, rankFor, fmtTime, STEP, RANKS };
+  module.exports = { Game, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN };
 }
 
 /* ================= BROWSER: rendering + UI ================= */
@@ -788,26 +855,45 @@ function drawTree(x, baseY, h, t) {
 
 /* ---------- rendering partita ---------- */
 function drawGame(t, dt) {
-  drawSky(t, true);
+  // Stile gameplay: sfondo pastello vuoto, colori saturi, forme piatte.
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#8fd8ff"); sky.addColorStop(0.45, "#c9c2ff");
+  sky.addColorStop(0.72, "#ffd9ec"); sky.addColorStop(1, "#ffe9c9");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // sole morbido + sagome lontane appena accennate
+  const sun = ctx.createRadialGradient(W * 0.82, H * 0.13, 4, W * 0.82, H * 0.13, Math.min(W, H) * 0.22);
+  sun.addColorStop(0, "rgba(255,255,230,.95)"); sun.addColorStop(1, "rgba(255,255,230,0)");
+  ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H * 0.5);
   const hy = horizonY();
-  // suolo innevato
+  ctx.fillStyle = "rgba(150,140,230,.35)";
+  for (let i = 0; i < 9; i++) {
+    const bw = W / 7, bh = H * (0.05 + ((i * 37) % 5) * 0.018);
+    ctx.fillRect(i * bw - W * 0.04, hy - bh, bw * 0.82, bh);
+  }
+  // suolo piatto saturo
   const gg = ctx.createLinearGradient(0, hy, 0, H);
-  gg.addColorStop(0, "#3d4a86"); gg.addColorStop(0.5, "#2c376e"); gg.addColorStop(1, "#1d2652");
+  gg.addColorStop(0, "#b9a7f2"); gg.addColorStop(0.45, "#9d8bef"); gg.addColorStop(1, "#7d6fe0");
   ctx.fillStyle = gg; ctx.fillRect(0, hy, W, H - hy);
   const dist = game ? game.dist : 0;
-  // banchine laterali
+  // camera: leggera inclinazione sul cambio corsia
+  ctx.save();
+  if (game) {
+    const tilt = clamp((game.lane - game.x) * 0.022, -0.03, 0.03);
+    ctx.translate(W / 2, H * 0.62); ctx.rotate(tilt); ctx.translate(-W / 2, -H * 0.62);
+  }
+  // banchine laterali piatte (menta / pesca)
   for (const side of [-1, 1]) {
     const a = project(side * 2.05, 0, 0), b = project(side * 2.05, 0, 90);
-    const c = project(side * 3.4, 0, 90), d = project(side * 3.4, 0, 0);
-    ctx.fillStyle = "#4a5896";
+    const c = project(side * 3.6, 0, 90), d = project(side * 3.6, 0, 0);
+    ctx.fillStyle = side < 0 ? "#5fe3c0" : "#ffb38a";
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
     ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(240,248,255,.8)";
+    ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-    ctx.lineTo(b.x, b.y - 2); ctx.lineTo(a.x, a.y - 5); ctx.closePath(); ctx.fill();
+    ctx.lineTo(b.x, b.y - 2); ctx.lineTo(a.x, a.y - 6); ctx.closePath(); ctx.fill();
   }
-  // traversine in movimento
-  ctx.fillStyle = "#232a52";
+  // traversine
+  ctx.fillStyle = "#5a4bb8";
   const spacing = 2.2;
   for (let i = 0; i < 46; i++) {
     const rel = i * spacing - (dist % spacing);
@@ -815,33 +901,15 @@ function drawGame(t, dt) {
     const hgt = Math.max(1, 9 * p1.s);
     ctx.fillRect(p1.x, p1.y - hgt / 2, p2.x - p1.x, hgt);
   }
-  // rotaie lucide (3 corsie)
+  // rotaie
   for (const lane of LANES) for (const off of [-0.34, 0.34]) {
     const a = project(lane + off, 0, 0), b = project(lane + off, 0, 95);
-    ctx.strokeStyle = "rgba(200,220,255,.85)"; ctx.lineWidth = Math.max(1, 4.5 * a.s);
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(1, 4.5 * a.s);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.strokeStyle = "rgba(120,140,200,.5)"; ctx.lineWidth = Math.max(1, 8 * a.s);
+    ctx.strokeStyle = "rgba(70,55,160,.55)"; ctx.lineWidth = Math.max(1, 8 * a.s);
     ctx.beginPath(); ctx.moveTo(a.x, a.y + 3 * a.s); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
-  // lampioni + pali lungo i binari
-  for (let i = 0; i < 9; i++) {
-    const rel = i * 14 - (dist % 14);
-    if (rel < 1) continue;
-    for (const side of [-1, 1]) {
-      const p = project(side * 2.5, 0, rel);
-      const ph = H * 0.34 * p.s;
-      ctx.strokeStyle = "#101736"; ctx.lineWidth = Math.max(1, 6 * p.s);
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - ph); ctx.stroke();
-      const lg = ctx.createRadialGradient(p.x, p.y - ph, 1, p.x, p.y - ph, 60 * p.s);
-      lg.addColorStop(0, "rgba(255,205,90,.8)"); lg.addColorStop(1, "rgba(255,205,90,0)");
-      ctx.fillStyle = lg;
-      ctx.fillRect(p.x - 60 * p.s, p.y - ph - 60 * p.s, 120 * p.s, 120 * p.s);
-      ctx.fillStyle = "#ffe9a8";
-      ctx.beginPath(); ctx.arc(p.x, p.y - ph, Math.max(1.4, 6 * p.s), 0, 6.29); ctx.fill();
-    }
-  }
-  if (!game) { drawSnow(t, dt, 0); return; }
-  // entità dal lontano al vicino
+  if (!game) { ctx.restore(); return; }
   const drawables = [];
   for (const o of game.obstacles) {
     const rel = o.z - dist;
@@ -858,10 +926,9 @@ function drawGame(t, dt) {
   }
   drawPlayer(t);
   drawParticles(dt);
-  drawSnow(t, dt, game.state === "playing" ? 0.05 : 0);
-  // linee di velocità
+  ctx.restore();
   if (game.state === "playing" && game.speed > 19) {
-    ctx.strokeStyle = "rgba(255,255,255,.20)"; ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
     for (let i = 0; i < 8; i++) {
       const yy = ((i * 137 + t * 900) % H);
       const xx = i % 2 ? W * 0.06 : W * 0.94;
@@ -871,10 +938,11 @@ function drawGame(t, dt) {
 }
 
 const TRAIN_COLORS = [
-  { body: "#8c1626", top: "#b81f33", stripe: "#ffd23e" },
-  { body: "#1d3a8c", top: "#2a50b8", stripe: "#37c8ff" },
-  { body: "#14532d", top: "#1c7046", stripe: "#ffd23e" },
-  { body: "#4a1d7e", top: "#6528a8", stripe: "#ff5fd2" },
+  { body: "#ff2e3e", top: "#f2f4ff", stripe: "#ffffff" },
+  { body: "#ffffff", top: "#ff8a1e", stripe: "#ff2e3e" },
+  { body: "#ff8a1e", top: "#ffffff", stripe: "#7b2ff7" },
+  { body: "#7b2ff7", top: "#e6dcff", stripe: "#00e5ff" },
+  { body: "#00c2e8", top: "#ffffff", stripe: "#ff2e9a" },
 ];
 function drawObstacle(o, dist, t) {
   const rel = o.z - dist;
@@ -886,7 +954,7 @@ function drawObstacle(o, dist, t) {
     const fw = Math.min(W * 0.30, 300) * 0.92 * fb.s;
     const bw2 = Math.min(W * 0.30, 300) * 0.92 * bb.s;
     // ombra
-    ctx.fillStyle = "rgba(5,8,30,.4)";
+    ctx.fillStyle = "rgba(60,40,140,.35)";
     ctx.beginPath();
     ctx.ellipse(fb.x, fb.y, fw * 0.62, 12 * fb.s + 2, 0, 0, 6.29); ctx.fill();
     // fianco (lato verso il centro)
@@ -898,27 +966,28 @@ function drawObstacle(o, dist, t) {
     ctx.lineTo(bt.x + sideSign * bw2 / 2, bt.y);
     ctx.lineTo(ft.x + sideSign * fw / 2, ft.y);
     ctx.closePath(); ctx.fill();
-    // finestre fianco luminose
-    for (let i = 1; i < 9; i++) {
-      const f = i / 9;
-      const wx = lerp(fb.x + sideSign * fw / 2, bb.x + sideSign * bw2 / 2, f);
-      const wyTop = lerp(ft.y, bt.y, f), wyBot = lerp(fb.y, bb.y, f);
-      const s = lerp(fb.s, bb.s, f);
-      ctx.fillStyle = i % 3 ? "rgba(255,210,62,.92)" : "rgba(255,170,60,.92)";
-      ctx.fillRect(wx - 9 * s, wyTop + (wyBot - wyTop) * 0.22,
-        Math.max(1.5, 16 * s), Math.max(1.5, (wyBot - wyTop) * 0.26));
-    }
-    // tetto con neve
-    ctx.fillStyle = shade(col.top, 10);
+    // striscia finestre semplice sul fianco
+    ctx.fillStyle = "rgba(20,24,60,.85)";
     ctx.beginPath();
-    ctx.moveTo(ft.x - fw / 2, ft.y); ctx.lineTo(bt.x - bw2 / 2, bt.y);
-    ctx.lineTo(bt.x + bw2 / 2, bt.y); ctx.lineTo(ft.x + fw / 2, ft.y);
+    const wTopF = lerp(ft.y, fb.y, 0.20), wBotF = lerp(ft.y, fb.y, 0.46);
+    const wTopB = lerp(bt.y, bb.y, 0.20), wBotB = lerp(bt.y, bb.y, 0.46);
+    ctx.moveTo(fb.x + sideSign * fw / 2, wTopF);
+    ctx.lineTo(bb.x + sideSign * bw2 / 2, wTopB);
+    ctx.lineTo(bb.x + sideSign * bw2 / 2, wBotB);
+    ctx.lineTo(fb.x + sideSign * fw / 2, wBotF);
     ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(240,248,255,.85)";
+    ctx.fillStyle = col.stripe;
+    ctx.beginPath();
+    ctx.moveTo(fb.x + sideSign * fw / 2, lerp(ft.y, fb.y, 0.56));
+    ctx.lineTo(bb.x + sideSign * bw2 / 2, lerp(bt.y, bb.y, 0.56));
+    ctx.lineTo(bb.x + sideSign * bw2 / 2, lerp(bt.y, bb.y, 0.66));
+    ctx.lineTo(fb.x + sideSign * fw / 2, lerp(ft.y, fb.y, 0.66));
+    ctx.closePath(); ctx.fill();
+    // tetto piatto quasi senza dettagli (ci si corre sopra)
+    ctx.fillStyle = col.top;
     ctx.beginPath();
     ctx.moveTo(ft.x - fw / 2, ft.y); ctx.lineTo(bt.x - bw2 / 2, bt.y);
     ctx.lineTo(bt.x + bw2 / 2, bt.y); ctx.lineTo(ft.x + fw / 2, ft.y);
-    ctx.lineTo(ft.x + fw / 2, ft.y + 5 * fb.s); ctx.lineTo(ft.x - fw / 2, ft.y + 5 * fb.s);
     ctx.closePath(); ctx.fill();
     // muso
     if (rel > -1.4) {
@@ -926,17 +995,17 @@ function drawObstacle(o, dist, t) {
       ctx.fillStyle = col.body; rr(x0, y0, fw, hh, 14 * fb.s); ctx.fill();
       ctx.fillStyle = col.top; rr(x0, y0, fw, hh * 0.16, 14 * fb.s); ctx.fill();
       // parabrezza
-      ctx.fillStyle = "#bfe6ff";
+      ctx.fillStyle = "#14183c";
       rr(x0 + fw * 0.10, y0 + hh * 0.20, fw * 0.36, hh * 0.24, 6 * fb.s); ctx.fill();
       rr(x0 + fw * 0.54, y0 + hh * 0.20, fw * 0.36, hh * 0.24, 6 * fb.s); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.5)";
+      ctx.fillStyle = "rgba(140,220,255,.55)";
       ctx.fillRect(x0 + fw * 0.14, y0 + hh * 0.22, fw * 0.08, hh * 0.2);
       // display destinazione
       ctx.fillStyle = "#101736";
       rr(x0 + fw * 0.28, y0 + hh * 0.055, fw * 0.44, hh * 0.09, 4 * fb.s); ctx.fill();
       ctx.fillStyle = "#ffb300"; ctx.textAlign = "center";
       ctx.font = "900 " + Math.max(5, 17 * fb.s) + "px 'Segoe UI',sans-serif";
-      ctx.fillText("MOD LINE", fb.x, y0 + hh * 0.125);
+      ctx.fillText("MOD", fb.x, y0 + hh * 0.125);
       // striscia + fari con alone
       ctx.fillStyle = col.stripe; ctx.fillRect(x0, y0 + hh * 0.52, fw, hh * 0.07);
       for (const fx of [0.16, 0.84]) {
@@ -950,19 +1019,48 @@ function drawObstacle(o, dist, t) {
       ctx.fillStyle = "#0d1330";
       rr(x0 + fw * 0.06, fb.y - hh * 0.10, fw * 0.88, hh * 0.10, 6 * fb.s); ctx.fill();
     }
+  } else if (o.type === "ramp") {
+    // rampa arancione con chevron bianchi: sali sul tetto del treno
+    const relB = rel + o.len;
+    const fl = project(o.lane - 0.44, 0, rel), fr = project(o.lane + 0.44, 0, rel);
+    const bl = project(o.lane - 0.44, TRAIN_H, relB), br = project(o.lane + 0.44, TRAIN_H, relB);
+    const bl0 = project(o.lane - 0.44, 0, relB), br0 = project(o.lane + 0.44, 0, relB);
+    ctx.fillStyle = "rgba(60,40,140,.35)";
+    ctx.beginPath(); ctx.ellipse((fl.x + fr.x) / 2, fl.y, (fr.x - fl.x) * 0.6, 9 * fl.s + 1, 0, 0, 6.29); ctx.fill();
+    // fianchi
+    ctx.fillStyle = "#d95f06";
+    ctx.beginPath(); ctx.moveTo(fl.x, fl.y); ctx.lineTo(bl0.x, bl0.y); ctx.lineTo(bl.x, bl.y); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(fr.x, fr.y); ctx.lineTo(br0.x, br0.y); ctx.lineTo(br.x, br.y); ctx.closePath(); ctx.fill();
+    // superficie inclinata
+    ctx.fillStyle = "#ff8a1e";
+    ctx.beginPath(); ctx.moveTo(fl.x, fl.y); ctx.lineTo(fr.x, fr.y);
+    ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y); ctx.closePath(); ctx.fill();
+    // chevron bianchi verso l'alto
+    ctx.strokeStyle = "#ffffff"; ctx.lineCap = "round";
+    for (let i = 0; i < 3; i++) {
+      const f0 = 0.18 + i * 0.27, f1 = f0 + 0.16;
+      const z0 = rel + o.len * f0, z1 = rel + o.len * f1;
+      const y0 = TRAIN_H * f0, y1 = TRAIN_H * f1;
+      const a = project(o.lane - 0.26, y0, z0), b = project(o.lane, y1, z1), c = project(o.lane + 0.26, y0, z0);
+      ctx.lineWidth = Math.max(1.5, 9 * a.s);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(120,45,0,.7)"; ctx.lineWidth = Math.max(1, 3 * fl.s);
+    ctx.beginPath(); ctx.moveTo(fl.x, fl.y); ctx.lineTo(bl.x, bl.y);
+    ctx.lineTo(br.x, br.y); ctx.lineTo(fr.x, fr.y); ctx.stroke();
   } else if (o.type === "barrier") {
     const p = project(o.lane, 0, rel);
     const w = Math.min(W * 0.30, 300) * 0.9 * p.s, h = H * 0.20 * 0.62 * p.s;
-    ctx.fillStyle = "rgba(5,8,30,.4)";
+    ctx.fillStyle = "rgba(60,40,140,.35)";
     ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.55, 9 * p.s + 1, 0, 0, 6.29); ctx.fill();
-    ctx.fillStyle = "#39406e";
+    ctx.fillStyle = "#14183c";
     ctx.fillRect(p.x - w / 2, p.y - h, 7 * p.s + 1, h);
     ctx.fillRect(p.x + w / 2 - 7 * p.s - 1, p.y - h, 7 * p.s + 1, h);
     // pannello a strisce
     ctx.save();
     rr(p.x - w / 2, p.y - h, w, h * 0.72, 6 * p.s); ctx.clip();
     for (let i = -2; i < 9; i++) {
-      ctx.fillStyle = i % 2 ? "#ff7a1a" : "#f4f7ff";
+      ctx.fillStyle = i % 2 ? "#ffd23e" : "#14183c";
       ctx.beginPath();
       const sx = p.x - w / 2 + i * w / 6;
       ctx.moveTo(sx, p.y); ctx.lineTo(sx + w / 12, p.y - h);
@@ -972,18 +1070,18 @@ function drawObstacle(o, dist, t) {
     ctx.restore();
     ctx.strokeStyle = "rgba(10,14,40,.6)"; ctx.lineWidth = Math.max(1, 3 * p.s);
     rr(p.x - w / 2, p.y - h, w, h * 0.72, 6 * p.s); ctx.stroke();
-    ctx.fillStyle = "rgba(240,248,255,.9)";
+    ctx.fillStyle = "#2ee66b";
     ctx.fillRect(p.x - w / 2, p.y - h - 3 * p.s, w, 4 * p.s + 1);
   } else { // beam: trave alta, scivola sotto
     const p = project(o.lane, 0, rel);
     const w = Math.min(W * 0.30, 300) * 0.96 * p.s;
     const topY = project(o.lane, 2.3, rel).y;
     const botY = project(o.lane, 1.05, rel).y;
-    ctx.fillStyle = "#232a52";
+    ctx.fillStyle = "#14183c";
     ctx.fillRect(p.x - w / 2 - 5 * p.s, topY - H * 0.05 * p.s, 9 * p.s + 1, p.y - topY + H * 0.05 * p.s);
     ctx.fillRect(p.x + w / 2 - 4 * p.s, topY - H * 0.05 * p.s, 9 * p.s + 1, p.y - topY + H * 0.05 * p.s);
     const bg = ctx.createLinearGradient(0, topY, 0, botY);
-    bg.addColorStop(0, "#2a50b8"); bg.addColorStop(1, "#1d3a8c");
+    bg.addColorStop(0, "#232a5e"); bg.addColorStop(1, "#14183c");
     ctx.fillStyle = bg;
     rr(p.x - w / 2 - 8 * p.s, topY, w + 16 * p.s, botY - topY, 8 * p.s); ctx.fill();
     ctx.fillStyle = "#ffd23e";
@@ -992,7 +1090,7 @@ function drawObstacle(o, dist, t) {
     ctx.fillStyle = "#fff"; ctx.textAlign = "center";
     ctx.font = "900 " + Math.max(6, 22 * p.s) + "px 'Segoe UI',sans-serif";
     ctx.fillText("▼ SCIVOLA ▼", p.x, (topY + botY) / 2 + 8 * p.s);
-    ctx.fillStyle = "rgba(240,248,255,.9)";
+    ctx.fillStyle = "#ffd23e";
     ctx.fillRect(p.x - w / 2 - 8 * p.s, topY - 4 * p.s, w + 16 * p.s, 5 * p.s + 1);
   }
 }
@@ -1029,34 +1127,33 @@ function drawPlayer(t) {
   const blink = game.invulnT > 0 && Math.floor(t * 14) % 2 === 0;
   if (blink && screen === "playing") ctx.globalAlpha = 0.35;
   const p = project(game.x, game.y, 0);
-  const u = Math.min(W, H) / 420;                 // unità personaggio
-  const ground = project(game.x, 0, 0);
-  // ombra
-  ctx.fillStyle = "rgba(5,8,30,.45)";
+  const u = Math.min(W, H) / 420;
+  // ombra sulla superficie vera (terra o tetto)
+  const ground = project(game.x, game.supportY || 0, 0);
+  ctx.fillStyle = "rgba(60,40,140,.4)";
   ctx.beginPath();
-  ctx.ellipse(ground.x, ground.y + 4, 44 * u * (1 - game.y * 0.18), 10 * u, 0, 0, 6.29);
+  ctx.ellipse(ground.x, ground.y + 4, 46 * u, 10 * u, 0, 0, 6.29);
   ctx.fill();
   const sliding = game.sliding;
   const runPh = game.dist * 2.6;
-  const bob = (game.y <= 0 && !sliding && game.state === "playing")
-    ? Math.abs(Math.sin(runPh)) * 7 * u : 0;
+  const bob = (game.grounded && !sliding && game.state === "playing")
+    ? Math.abs(Math.sin(runPh)) * 6 * u : 0;
   const lean = clamp((game.lane - game.x) * 0.35, -0.3, 0.3);
   ctx.save();
   ctx.translate(p.x, p.y - bob);
   ctx.rotate(lean);
-  const hipY = sliding ? -34 * u : -78 * u;
-  const shoulderY = sliding ? -58 * u : -128 * u;
+  if (sliding) ctx.rotate(-0.5);
   // skate
   if (game.skate.state === "active") {
     ctx.save(); ctx.translate(0, -6 * u); ctx.rotate(lean * 0.7);
-    ctx.fillStyle = "#101736"; rr(-52 * u, -8 * u, 104 * u, 13 * u, 7 * u); ctx.fill();
-    ctx.fillStyle = "#ff3b4e"; rr(-52 * u, -13 * u, 104 * u, 8 * u, 5 * u); ctx.fill();
+    ctx.fillStyle = "#14183c"; rr(-52 * u, -8 * u, 104 * u, 13 * u, 7 * u); ctx.fill();
+    ctx.fillStyle = "#ff2e9a"; rr(-52 * u, -13 * u, 104 * u, 8 * u, 5 * u); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.textAlign = "center";
     ctx.font = "900 " + 13 * u + "px 'Segoe UI',sans-serif";
     ctx.fillText("MOD", 0, -5 * u);
     for (const wx of [-34, 34]) {
-      ctx.fillStyle = "#e8f1ff"; ctx.beginPath(); ctx.arc(wx * u, 8 * u, 9 * u, 0, 6.29); ctx.fill();
-      ctx.strokeStyle = "#39406e"; ctx.lineWidth = 2.4 * u;
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(wx * u, 8 * u, 9 * u, 0, 6.29); ctx.fill();
+      ctx.strokeStyle = "#5a4bb8"; ctx.lineWidth = 2.4 * u;
       const a = game.dist * 3;
       ctx.beginPath();
       ctx.moveTo(wx * u + Math.cos(a) * 7 * u, 8 * u + Math.sin(a) * 7 * u);
@@ -1065,73 +1162,75 @@ function drawPlayer(t) {
     }
     ctx.restore();
   }
-  const limb = (x0, y0, x1, y1, x2, y2, wdt, col) => {
-    ctx.strokeStyle = col; ctx.lineWidth = wdt; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  };
+  // Avatar blocky stile Roblox: proporzioni squadrate, braccia larghe.
+  const hipY = -72 * u, shoulderY = -122 * u;
+  const s1 = Math.sin(runPh), s2 = Math.sin(runPh + Math.PI);
   let legL, legR, armL, armR;
   if (sliding) {
-    legL = [[-12, hipY / u], [-38, -16], [-62, -6]];
-    legR = [[12, hipY / u], [26, -22], [8, -4]];
-    armL = [[-24, shoulderY / u], [-52, -40], [-70, -14]];
-    armR = [[24, shoulderY / u], [48, -44], [64, -20]];
-  } else if (game.y > 0.05) {
-    legL = [[-12, -78], [-30, -48], [-16, -18]];
-    legR = [[12, -78], [34, -54], [44, -26]];
-    armL = [[-24, -128], [-52, -108], [-62, -140]];
-    armR = [[24, -128], [52, -108], [62, -140]];
+    legL = [-14, -30, -58, -8]; legR = [14, -24, 30, -6];
+    armL = [-30, -96, -64, -70]; armR = [30, -96, 62, -78];
+  } else if (!game.grounded) {
+    legL = [-14, -40, -26, -14]; legR = [14, -46, 38, -24];
+    armL = [-30, -122, -66, -146]; armR = [30, -122, 66, -146];
   } else if (game.skate.state === "active") {
-    const push = Math.sin(t * 2.2) > 0.72 ? 1 : 0;
-    legL = [[-12, -78], [-20, -44], [-24, -14]];
-    legR = push ? [[12, -78], [36, -40], [52, -4]] : [[12, -78], [22, -44], [26, -14]];
-    armL = [[-24, -128], [-48, -100], [-40, -72]];
-    armR = [[24, -128], [48, -100], [40, -72]];
+    const push = Math.sin(t * 2.2) > 0.72;
+    legL = [-14, -40, -24, -14]; legR = push ? [14, -38, 50, -4] : [14, -40, 26, -14];
+    armL = [-30, -122, -68, -104]; armR = [30, -122, 68, -104];
   } else {
-    const s1 = Math.sin(runPh), s2 = Math.sin(runPh + Math.PI);
-    legL = [[-12, -78], [-12 + s1 * 26, -44], [-12 + s1 * 40, -6 - Math.max(0, -s1) * 16]];
-    legR = [[12, -78], [12 + s2 * 26, -44], [12 + s2 * 40, -6 - Math.max(0, -s2) * 16]];
-    armL = [[-24, -128], [-34 + s2 * 18, -100], [-26 + s2 * 30, -76]];
-    armR = [[24, -128], [34 + s1 * 18, -100], [26 + s1 * 30, -76]];
+    legL = [-14, -40 + s1 * 8, -14 + s1 * 34, -6 - Math.max(0, -s1) * 18];
+    legR = [14, -40 + s2 * 8, 14 + s2 * 34, -6 - Math.max(0, -s2) * 18];
+    // braccia spalancate, oscillano appena
+    armL = [-30, -122, -70, -112 + s2 * 12];
+    armR = [30, -122, 70, -112 + s1 * 12];
   }
-  const P = pts => pts.map(([a, b]) => [a * u, b * u]);
-  // gambe (pantaloni + scarpe)
+  const blockLimb = (x0, y0, x1, y1, x2, y2, wdt, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = wdt; ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  };
+  // gambe: pantaloni blu squadrati + scarpe blu
   for (const leg of [legL, legR]) {
-    const [a, b, c] = P(leg);
-    limb(a[0], a[1], b[0], b[1], c[0], c[1], 17 * u, "#232a52");
-    ctx.fillStyle = "#ff3b4e";
-    ctx.beginPath(); ctx.ellipse(c[0] + 4 * u, c[1], 15 * u, 8 * u, 0, 0, 6.29); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.fillRect(c[0] - 10 * u, c[1] + 3 * u, 28 * u, 5 * u);
+    blockLimb(leg[0] * 0.6 * u, hipY, leg[0] * u, leg[1] * u, leg[2] * u, leg[3] * u, 20 * u, "#2456e6");
+    ctx.fillStyle = "#123a9e";
+    ctx.fillRect(leg[2] * u - 13 * u, leg[3] * u - 7 * u, 30 * u, 12 * u);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(leg[2] * u - 13 * u, leg[3] * u + 3 * u, 30 * u, 4 * u);
   }
-  // torso felpa rossa + zaino
-  const torsoTop = shoulderY - 8 * u;
-  ctx.fillStyle = "#c01430";
-  rr(-30 * u, torsoTop, 60 * u, (hipY - torsoTop) + 16 * u, 18 * u); ctx.fill();
-  ctx.fillStyle = "#ff3b4e";
-  rr(-30 * u, torsoTop, 60 * u, 16 * u, 8 * u); ctx.fill();
-  ctx.fillStyle = "#ffd23e";
-  rr(-21 * u, torsoTop + 20 * u, 42 * u, (hipY - torsoTop) - 16 * u, 12 * u); ctx.fill();
-  ctx.fillStyle = "#e09a00";
-  rr(-21 * u, torsoTop + 20 * u, 42 * u, 12 * u, 6 * u); ctx.fill();
-  ctx.fillStyle = "#101736"; ctx.textAlign = "center";
-  ctx.font = "900 " + 20 * u + "px 'Segoe UI',sans-serif";
-  ctx.fillText("M", 0, torsoTop + 58 * u);
-  // braccia
+  // torso: top rosa/nero
+  ctx.fillStyle = "#14141c";
+  ctx.fillRect(-31 * u, shoulderY - 6 * u, 62 * u, (hipY - shoulderY) + 14 * u);
+  ctx.fillStyle = "#ff2e9a";
+  ctx.fillRect(-31 * u, shoulderY - 6 * u, 62 * u, 15 * u);
+  ctx.fillRect(-31 * u, hipY + 2 * u, 62 * u, 7 * u);
+  // zaino rosa/nero con grafica sul retro
+  ctx.fillStyle = "#ff2e9a";
+  rr(-23 * u, shoulderY + 12 * u, 46 * u, 44 * u, 8 * u); ctx.fill();
+  ctx.fillStyle = "#14141c";
+  rr(-23 * u, shoulderY + 12 * u, 46 * u, 13 * u, 6 * u); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  const gx = 0, gy = shoulderY + 38 * u, gr = 11 * u;
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? gr * 0.45 : gr;
+    const px = gx + Math.cos(a) * rad, py = gy + Math.sin(a) * rad;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  // braccia larghe: maniche rosa, mani pelle chiara squadrate
   for (const arm of [armL, armR]) {
-    const [a, b, c] = P(arm);
-    limb(a[0], a[1], b[0], b[1], c[0], c[1], 14 * u, "#c01430");
-    ctx.fillStyle = "#f2b183";
-    ctx.beginPath(); ctx.arc(c[0], c[1], 8.5 * u, 0, 6.29); ctx.fill();
+    blockLimb(arm[0] * u, arm[1] * u, arm[2] * u, arm[3] * u, arm[2] * u, arm[3] * u, 17 * u, "#ff2e9a");
+    ctx.fillStyle = "#ffd9b8";
+    ctx.fillRect(arm[2] * u - 8 * u, arm[3] * u - 8 * u, 16 * u, 16 * u);
   }
-  // testa + cappello
-  const headY = shoulderY - 34 * u;
-  ctx.fillStyle = "#f2b183";
-  ctx.beginPath(); ctx.arc(0, headY, 24 * u, 0, 6.29); ctx.fill();
-  ctx.fillStyle = "#3a2415";                              // capelli dietro
-  ctx.beginPath(); ctx.arc(0, headY + 4 * u, 24 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.fill();
-  ctx.fillStyle = "#101736";                              // cappello
-  ctx.beginPath(); ctx.arc(0, headY - 4 * u, 25 * u, Math.PI, 2 * Math.PI); ctx.fill();
-  ctx.fillRect(-25 * u, headY - 8 * u, 50 * u, 8 * u);
-  ctx.fillStyle = "#ff3b4e"; ctx.fillRect(-25 * u, headY - 8 * u, 50 * u, 4 * u);
+  // testa squadrata pelle chiara + capelli neri voluminosi
+  const headY = shoulderY - 36 * u;
+  ctx.fillStyle = "#ffd9b8";
+  ctx.fillRect(-21 * u, headY - 20 * u, 42 * u, 42 * u);
+  ctx.fillStyle = "#0d0d12";
+  // massa capelli: sopra e dietro, ciuffi laterali
+  rr(-27 * u, headY - 34 * u, 54 * u, 34 * u, 13 * u); ctx.fill();
+  ctx.fillRect(-27 * u, headY - 16 * u, 12 * u, 30 * u);
+  ctx.fillRect(15 * u, headY - 16 * u, 12 * u, 30 * u);
+  ctx.beginPath(); ctx.ellipse(0, headY - 30 * u, 25 * u, 13 * u, 0, 0, 6.29); ctx.fill();
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -1256,9 +1355,11 @@ function refreshMenu() {
   $("howto").innerHTML = mode === "nocoin"
     ? "🚫🪙 <b>No Coin:</b> le monete sono trappole, la prima che tocchi chiude la run. " +
       "Batti il tempo dell'avversario 1v1 per guadagnare punti rank.<br>" +
+      "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni e corri sopra!<br>" +
       "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹 (ti salva dagli urti, non dalle monete).<br>" +
       "⌨️ Frecce/WASD, <b>spazio = skate</b>, P = pausa."
     : "⭐ <b>Classica:</b> raccogli monete (+5) e vai lontano. Batti il punteggio dell'avversario 1v1.<br>" +
+      "🟧 <b>Rampe arancioni:</b> sali sui tetti dei treni e corri sopra!<br>" +
       "👆 Swipe per muoverti, tap = salto, <b>doppio tap = skate</b> 🛹.<br>" +
       "⌨️ Frecce/WASD, <b>spazio = skate</b>, P = pausa.";
   fetchGlobalBoard();

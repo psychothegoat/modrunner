@@ -3,9 +3,11 @@
 Runner ranked 1v1 nel browser, riscritto da zero: motore a timestep fisso
 (120 Hz, indipendente dagli fps), collisioni swept (niente tunneling, i treni
 sono solidi su muso e fianco per tutta la lunghezza) e spawn che garantisce
-sempre un percorso sopravvivibile. Grafica originale winter-night: aurora
-boreale, luna piena, skyline viola con finestre calde, neve, treni rossi con
-finestre luminose. Menu con pannello frosted-glass e pulsanti pill rossi.
+sempre un percorso sopravvivibile. Menu/splash winter-night (aurora, neve, treno rosso) con
+pannello frosted-glass e pulsanti pill rossi; gameplay blocky pastello:
+sfondo vuoto azzurro/lavanda, avatar squadrato con capelli neri e zaino
+rosa/nero, treni saturi semplificati, rampe arancioni a chevron per salire
+sui tetti e correrci sopra, archi di monete sopra rampe e tetti.
 Un solo file `index.html`, nessuna libreria esterna: telefono e PC.
 
 **▶ Gioca:** https://psychothegoat.github.io/modrunner/
@@ -28,13 +30,15 @@ Un solo file `index.html`, nessuna libreria esterna: telefono e PC.
 | Azione | Telefono | PC |
 |---|---|---|
 | Cambia corsia | Swipe ← → | Frecce ← → oppure A/D |
-| Salta (barriere arancioni) | Swipe ↑ o tap | Freccia ↑ o W |
-| Scivola (travi blu "SCIVOLA") | Swipe ↓ | Freccia ↓ o S |
+| Salta (barriere scure a chevron) | Swipe ↑ o tap | Freccia ↑ o W |
+| Scivola (travi scure "SCIVOLA") | Swipe ↓ | Freccia ↓ o S |
 | Skate 12s (si rompe al posto tuo) | Doppio tap | Spazio |
 | Pausa | Pulsante ⏸ | P o Esc |
 | Rigioca (a fine run) | Pulsante | R o Invio |
 
-- 🚆 I **treni lunghi** sono ostacoli puri: niente tetti calpestabili, cambia corsia.
+- 🟧 Le **rampe arancioni** davanti ai treni ti portano sul tetto: corri
+  sopra, cambia corsia tetto→tetto o tetto→terra, a fine treno cadi giù.
+  Senza rampa il muso del treno è un muro.
 - 🛹 Lo skate dura 12s, cooldown 8s, si rompe salvandoti da **uno** schianto.
   In No Coin **non** ti salva dalle monete.
 - 🏆 Classifiche separate per modalità: locale nel browser, oppure globale
