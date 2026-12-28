@@ -124,13 +124,18 @@
     text-shadow:0 3px 14px rgba(0,0,20,.7); }
   #splash h1 .accent { color:#ff3b4e; }
   #splashPct { position:relative; margin-top:10px; font-size:22px; font-weight:900; }
-  #hands { position:fixed; inset:0; z-index:8; opacity:0; display:none; pointer-events:none; overflow:hidden; }
+  /* Mani nere: visibili SOLO con body.dying (sequenza di morte).
+     display:none !important di default: nessuno stile inline puo' mostrarle
+     durante menu/gioco/risultati, anche se setHands() viene chiamato. */
+  #hands { position:fixed; inset:0; z-index:8; opacity:0; display:none !important;
+    pointer-events:none; overflow:hidden; }
+  body.dying #hands { display:block !important; opacity:1; }
   #handsDark { position:absolute; inset:0; background:#000; opacity:0; }
-  .hand { position:absolute; width:34vmin; height:34vmin; line-height:1; color:#000;
-    filter:brightness(0) drop-shadow(0 0 26px rgba(0,0,0,.9)); will-change:transform; }
-  #handL { left:2vw; top:38vh; }
-  #handR { right:2vw; top:36vh; }
-  #handB { left:50%; margin-left:-17vmin; bottom:2vh; }
+  .hand { position:absolute; width:22vmin; height:22vmin; line-height:1; color:#000;
+    filter:brightness(0) drop-shadow(0 0 18px rgba(0,0,0,.9)); will-change:transform; }
+  #handL { left:4vw; top:42vh; }
+  #handR { right:4vw; top:40vh; }
+  #handB { left:50%; margin-left:-11vmin; bottom:2vh; }
   #loadError { position:fixed; inset:0; z-index:40; display:none; align-items:center;
     justify-content:center; padding:24px; text-align:center;
     background:rgba(10,10,26,.94); font-size:17px; font-weight:700; line-height:1.6; }
@@ -1209,10 +1214,21 @@ function syncCamera(dt, laneVel) {
   }
 }
 
-/* ---------------- mani nere (overlay SVG) ---------------- */
+/* ---------------- mani nere (overlay SVG) ----------------
+   Visibili SOLO durante la sequenza di morte (screen === "dying").
+   La visibilita' e' governata dalla classe body.dying + CSS !important:
+   lo stile inline da solo non puo' piu' lasciarle a schermo durante la run. */
+function hideHands() {
+  document.body.classList.remove("dying");
+  const el = $("hands");
+  el.style.opacity = 0;
+  el.style.display = "none";
+  $("handsDark").style.opacity = 0;
+}
 function setHands(p) {
   const el = $("hands");
-  if (p <= 0) { el.style.opacity = 0; el.style.display = "none"; return; }
+  if (p <= 0 || !shouldShowHands(screen)) { hideHands(); return; }
+  document.body.classList.add("dying");
   el.style.display = "block";
   el.style.opacity = 1;
   $("handsDark").style.opacity = clamp(p * 0.85, 0, 0.82);
@@ -1287,7 +1303,7 @@ function startRun() {
   game = new Game({ mode, best: bests[mode] });
   game.start();
   shake = 0; deathT = 0; prevX = 0;
-  setHands(0); resize(); resetGameplayCamera();
+  hideHands(); resize(); resetGameplayCamera();
   screen = "playing";
   show("playing");
    $("vsYou").textContent = playerName;
@@ -1298,16 +1314,16 @@ function startRun() {
 }
 function toMenu() {
   screen = "menu"; game = null;
-  setHands(0);
+  hideHands();
   refreshMenu(); show("menu");
 }
 function pauseGame() {
   if (screen !== "playing") return;
-  screen = "paused"; show("pauseMenu"); $("hud").classList.remove("hidden");
+  screen = "paused"; hideHands(); show("pauseMenu"); $("hud").classList.remove("hidden");
 }
 function resumeGame() {
   if (screen !== "paused") return;
-  screen = "playing"; show("playing");
+  screen = "playing"; hideHands(); show("playing");
 }
 $("playBtn").onclick = startRun;
 $("againBtn").onclick = startRun;
@@ -1322,13 +1338,13 @@ document.addEventListener("visibilitychange", () => {
 
 let resultSaved = false;
 function onDeath() {
-  screen = "dying"; deathT = 0; resultSaved = false; shake = 16;
+  screen = "dying"; deathT = 0; resultSaved = false; shake = 16; hideHands();
   burst(game.x * LANE_W, game.y + 1.2, 0,
     game.deathCause === "coin" ? 0xffd23e : 0xff3b4e, 26, 3.2);
 }
 function showResults() {
   game.finishDeath();
-  screen = "results";
+  screen = "results"; hideHands();
   const value = game.resultValue;
   const isBest = value > bests[mode];
   if (isBest) { bests[mode] = mode === "nocoin" ? +value.toFixed(2) : value; store.set("bests", bests); }
@@ -1504,7 +1520,7 @@ function frame(ts) {
     $("splashPct").textContent = Math.min(100, Math.round(splashT / 0.9 * 100)) + "%";
     if (splashT >= 0.95) {
       $("splash").classList.add("hidden");
-      screen = "menu"; refreshMenu(); show("menu");
+      screen = "menu"; hideHands(); refreshMenu(); show("menu");
     }
   } else if (screen === "menu" || screen === "results") {
     menuT += dt;
@@ -1517,7 +1533,7 @@ function frame(ts) {
     setHands(clamp(deathT / 1.25, 0, 1));
     if (deathT >= 1.45) showResults();
   }
-  if (!shouldShowHands(screen) && $("hands").style.display !== "none") setHands(0);
+  if (!shouldShowHands(screen)) hideHands();  // force-hide ogni frame fuori da dying
   const laneVel = syncPlayer(screen === "paused" ? 0 : dt, t);
   syncWorld(t);
   syncCamera(dt, laneVel);
