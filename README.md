@@ -86,7 +86,7 @@ in circa un minuto.
 
 Three.js r147 (fallback WebGL1) con contesto creato manualmente in modo permissivo (webgl2 → webgl → experimental-webgl). Se WebGL non è disponibile, il gioco parte automaticamente in **Modalità 2D** Canvas2D giocabile con la stessa logica. La versione e la modalità sono nel footer del menu (v2026-12-28e).
 
-## Meccaniche (v2026-12-28i)
+## Meccaniche (v2026-12-28j)
 - **Power-up** sulla pista: 🚀 jetpack (voli 8s, monete in aria), 🧲 magnete (10s),
   👟 scarpe+ (salto alto 10s), ✖️2 punti doppi (15s), 🛹 carica skate, 🔑 chiave,
   🎁 mystery box (monete/chiave/skate/x2 o scarpe+).

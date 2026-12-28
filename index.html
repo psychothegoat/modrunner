@@ -206,7 +206,7 @@
     <div class="label" id="boardTitle">Classifica No Coin</div>
     <div class="board" id="board"></div>
     <div class="howto" id="howto"></div>
-    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28i · WebGL: controllo…</div>
+    <div id="buildInfo" style="margin-top:14px;font-size:11px;font-weight:700;opacity:.75">v2026-12-28j · WebGL: controllo…</div>
   </div>
 </div>
 
@@ -291,6 +291,8 @@ const OBS_HALF = 0.40;             // mezza larghezza ostacolo
 const COIN_R = 0.30;
 const GRAVITY = 30;
 const JUMP_V = 10.2;               // apice ~1.73, sopra barriera (0.55) con margine
+const COYOTE_TIME = 0.18;          // salto in aria dopo tetto/rampa (tecnica ranked)
+const JUMP_BUFFER = 0.15;          // salto premuto prima dell'atterraggio
 const LANE_SPEED = 6.2;            // corsie al secondo
 const SKATE_TIME = 12, SKATE_COOL = 8;
 const TRAIN_H = 2.55;              // altezza tetto treno (piedi giocatore)
@@ -442,7 +444,7 @@ class GestureGate {
   move(x, y) {
     if (!this.active || this.fired) return null;
     const dx = x - this.sx, dy = y - this.sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return null;
     this.fired = true;                       // direzione bloccata: una sola azione
     if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? "right" : "left";
     return dy > 0 ? "slide" : "jump";
@@ -471,10 +473,13 @@ class Game {
     // giocatore
     this.lane = 0;                 // corsia target -1..1
     this.x = 0;                    // posizione laterale continua
-    this.laneFrom = 0; this.laneT = 1;   // transizione smoothstep 0.19s
+    this.laneFrom = 0; this.laneT = 1;   // transizione smoothstep 0.16s
     this.pendingLane = null;       // max UN input corsia bufferizzato
     this.y = 0; this.vy = 0;
     this.grounded = true;          // a terra / su rampa / su tetto
+    this.lastGroundedAt = 0;       // per coyote time
+    this.jumpedSinceGround = false;
+    this.jumpBufferUntil = -Infinity;
     this.supportY = 0;             // altezza superficie sotto i piedi
     this.onRoof = false;
     this.slideT = 0;
@@ -536,11 +541,13 @@ class Game {
       } else this._setLane(this.lane + dir);
     }
     else if (action === "jump") {
-      if (this.grounded && this.effects.jetpack <= 0) {
-        this.vy = JUMP_V * (this.effects.sneakers > 0 ? 1.45 : 1);
-        this.grounded = false; this.slideT = 0; this.stats.jumps++;
-        this.events.push({ type: "jump" });
-      }
+      if (this.effects.jetpack > 0) return;
+      // immediato: a terra oppure coyote (sospeso dopo tetto/rampa,
+      // es. ti sposti dal treno nella corsia vuota e salti in aria)
+      const coyote = !this.grounded && !this.jumpedSinceGround &&
+        this.time - this.lastGroundedAt <= COYOTE_TIME;
+      if (this.grounded || coyote) this._doJump();
+      else this.jumpBufferUntil = this.time + JUMP_BUFFER;  // buffer pre-atterraggio
     } else if (action === "slide") {
       if (this.slideT <= 0) this.stats.slides++;
       this.slideT = 0.68;
@@ -552,6 +559,14 @@ class Game {
         this.events.push({ type: "skateOn" });
       }
     }
+  }
+  _doJump() {
+    this.vy = JUMP_V * (this.effects.sneakers > 0 ? 1.45 : 1);
+    this.grounded = false; this.slideT = 0; this.stats.jumps++;
+    this.jumpedSinceGround = true;
+    this.lastGroundedAt = -Infinity;      // coyote consumato: niente doppio salto
+    this.jumpBufferUntil = -Infinity;
+    this.events.push({ type: "jump" });
   }
   get sliding() { return this.slideT > 0 && this.grounded; }
 
@@ -685,7 +700,7 @@ class Game {
     this.dist += this.speed * dt;
     // laterale: transizione smoothstep, snap esatto al centro corsia
     if (this.laneT < 1) {
-      this.laneT = Math.min(1, this.laneT + dt / 0.19);
+      this.laneT = Math.min(1, this.laneT + dt / 0.16);
       const k = this.laneT * this.laneT * (3 - 2 * this.laneT);
       this.x = this.laneFrom + (this.lane - this.laneFrom) * k;
       if (this.laneT >= 1) this.x = this.lane;
@@ -726,8 +741,11 @@ class Game {
     else if (this.grounded) {
       if (support >= this.y - 0.02 && support - this.y <= 0.45) {
         this.y = support; this.vy = 0;               // segue rampa/tetto/terra
+        this.lastGroundedAt = this.time;
+        this.jumpedSinceGround = false;
       } else if (support < this.y - 0.02) {
         this.grounded = false; this.vy = 0;          // fine tetto / cambio corsia: cade
+        this.lastGroundedAt = this.time;             // coyote da adesso (sospeso)
       }
       // support molto più alto = muso/fianco treno: ci pensa _collide (crash)
     }
@@ -743,6 +761,13 @@ class Game {
       } else if (this.y <= 0) {
         this.y = 0; this.vy = 0; this.grounded = true;
         this.events.push({ type: "land" });
+      }
+      if (this.grounded) {
+        this.lastGroundedAt = this.time;
+        this.jumpedSinceGround = false;
+        // jump buffering: premuto poco prima di toccare -> salta subito
+        if (this.time <= this.jumpBufferUntil && this.effects.jetpack <= 0)
+          this._doJump();
       }
     }
     this.supportY = this.grounded ? this.y
@@ -916,7 +941,7 @@ class Game {
       this.events.push({ type: "box", reward });
     } else {
       this.effects[type] = def.dur;
-      if (type === "jetpack") { this.grounded = false; this.slideT = 0; }
+      if (type === "jetpack") { this.grounded = false; this.slideT = 0; this.jumpedSinceGround = true; this.lastGroundedAt = -Infinity; }
       this.events.push({ type: "powerup", power: type, label: def.label + "!" });
     }
   }
@@ -929,6 +954,7 @@ class Game {
     this.keys--; this.revivesUsed++;
     this.state = "playing"; this.deathCause = null;
     this.y = 0; this.vy = 0; this.grounded = true; this.slideT = 0;
+    this.lastGroundedAt = this.time; this.jumpedSinceGround = false; this.jumpBufferUntil = -Infinity;
     this.effects.jetpack = 0;
     this.invulnT = 2.5;
     const clearUntil = this.dist + 20;
@@ -1062,7 +1088,7 @@ function chooseRendererMode(canvas, makeCanvas) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, RANKS, TRAIN_H, RAMP_LEN,
+  module.exports = { Game, GestureGate, rankFor, fmtTime, STEP, COYOTE_TIME, JUMP_BUFFER, RANKS, TRAIN_H, RAMP_LEN,
     POWERUP_DEFS, CHARACTERS, BOARDS, defaultProfile, shopAction,
     MISSION_POOL, defaultMissions, activeMissions, applyRunToMissions,
     dailySeed, todayStr,
@@ -1160,7 +1186,7 @@ if (!renderer) {
   renderMode = "2d";
 }
 function stampText(extra) {
-  return "v2026-12-28i · " + (renderMode === "2d"
+  return "v2026-12-28j · " + (renderMode === "2d"
     ? "Modalità 2D (WebGL non disponibile)"
     : (renderMode === "webgl2" ? "WebGL2 OK" : "WebGL1 OK")) + (extra || "");
 }
@@ -1183,7 +1209,7 @@ if (renderer) {
       "Grafica 3D interrotta (context lost).<br>" +
       '<button onclick="location.reload()" style="margin-top:14px;padding:12px 28px;border:0;border-radius:999px;background:#ff3b4e;color:#fff;font-size:17px;font-weight:900">RICARICA</button>';
     const bi = document.getElementById("buildInfo");
-    if (bi) bi.textContent = "v2026-12-28i · WebGL: CONTEXT LOST";
+    if (bi) bi.textContent = "v2026-12-28j · WebGL: CONTEXT LOST";
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
   renderer.shadowMap.enabled = true;
@@ -2204,7 +2230,7 @@ window.addEventListener("keydown", e => {
   else if (k === " ") game.input("skate");
 });
 
-let lastTapAt = 0, pendingJump = null;
+let lastTapAt = 0;
 const gesture = new GestureGate();
 canvas.addEventListener("touchstart", e => {
   const t = e.changedTouches[0];
@@ -2213,26 +2239,21 @@ canvas.addEventListener("touchstart", e => {
 canvas.addEventListener("touchmove", e => {
   if (screen !== "playing" || !game) return;
   const t = e.changedTouches[0];
-  const action = gesture.move(t.clientX, t.clientY);   // una sola azione per gesto
-  if (action) {
-    if (pendingJump) { clearTimeout(pendingJump); pendingJump = null; }
-    game.input(action);
-  }
+  const action = gesture.move(t.clientX, t.clientY);   // una sola azione, immediata
+  if (action) game.input(action);
 }, { passive: true });
 canvas.addEventListener("touchend", e => {
   const wasTap = gesture.end(performance.now());
   if (!wasTap || screen !== "playing" || !game) return;
   const now = performance.now();
-  if (now - lastTapAt < 320) {
-    if (pendingJump) { clearTimeout(pendingJump); pendingJump = null; }
+  // Tap = salto IMMEDIATO (niente attesa doppio tap). Secondo tap
+  // entro 250ms = skate (il salto del primo tap e' gia' partito).
+  if (now - lastTapAt < 250 && game.skate.state === "ready") {
     game.input("skate");
     lastTapAt = 0;
   } else {
+    game.input("jump");
     lastTapAt = now;
-    pendingJump = setTimeout(() => {
-      pendingJump = null;
-      if (screen === "playing" && game) game.input("jump");
-    }, 240);
   }
 }, { passive: true });
 canvas.addEventListener("touchcancel", () => gesture.end(performance.now()), { passive: true });

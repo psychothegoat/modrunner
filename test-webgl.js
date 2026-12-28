@@ -31,7 +31,7 @@ ok('three pinned r147 (WebGL1 fallback)',html.includes('three@0.147.0'));
 ok('no r160',!html.includes('three@0.160'));
 ok('context passed to renderer',html.includes('context: gl'));
 ok('2d fallback renderer present',html.includes('function draw2D')&&html.includes('Modalità 2D (WebGL non disponibile)'));
-ok('stamp v2026-12-28i',html.includes('v2026-12-28i'));
+ok('stamp v2026-12-28j',html.includes('v2026-12-28j'));
 ok('no error-screen throw on webgl fail',!html.includes('WebGL non disponibile su questo browser'));
 ok('hint hardware acceleration',html.includes('accelerazione hardware'));
 // logic still alive
